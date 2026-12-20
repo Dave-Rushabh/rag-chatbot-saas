@@ -18,5 +18,8 @@
     "ioredis": "6.2.0",
     "jose": "6.3.1",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "standardwebhooks": "1.4.2"
   }
 }

@@ -230,3 +230,21 @@ test('only exact https origins are accepted', async () => {
 test('running the migrations again changes nothing', async () => {
   expect(await migrate(db.migrationUrl)).toEqual([]);
 });
+
+test('an owner can delete only themselves, and all their rows go with them', async () => {
+  await withOwner(db.pool, 'user_leaving', (client, owner) =>
+    client.query("INSERT INTO bots (owner_id, name) VALUES ($1, 'x')", [owner.id]),
+  );
+  const { rowCount } = await withOwner(db.pool, 'user_leaving', (client) =>
+    client.query('DELETE FROM owners'),
+  );
+  expect(rowCount).toBe(1); // a DELETE without WHERE still removed one owner only
+  const { rows } = await admin.query<{ count: number }>(
+    'SELECT count(*)::int AS count FROM bots WHERE owner_id NOT IN (SELECT id FROM owners)',
+  );
+  expect(rows[0]?.count).toBe(0);
+  const others = await admin.query('SELECT id FROM owners WHERE id = ANY($1)', [
+    [asha.id, ravi.id],
+  ]);
+  expect(others.rows).toHaveLength(2);
+});

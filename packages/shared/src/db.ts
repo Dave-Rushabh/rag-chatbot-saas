@@ -70,6 +70,41 @@ export async function audit(
   ]);
 }
 
+/**
+ * Deletes an owner and everything that belongs to them, once per message id. Returns the
+ * files to remove afterwards.
+ */
+export function deleteOwnerOnce(
+  pool: Pool,
+  event: { provider: 'clerk'; id: string },
+  clerkUserId: string,
+): Promise<string[]> {
+  return inTransaction(pool, async (client) => {
+    if (!(await isNewEvent(client, event))) return [];
+    await client.query("SELECT set_config('app.clerk_user_id', $1, true)", [clerkUserId]);
+    const { rows } = await client.query<{ id: string }>(
+      'SELECT id FROM owners WHERE clerk_user_id = $1',
+      [clerkUserId],
+    );
+    if (!rows[0]) return [];
+    await setOwner(client, rows[0].id);
+    const files = await client.query<{ key: string }>(
+      'SELECT storage_key AS key FROM document_versions',
+    );
+    await client.query('DELETE FROM owners WHERE id = $1', [rows[0].id]);
+    return files.rows.map((row) => row.key);
+  });
+}
+
+/** Stores the message id in the same transaction as its effect: both happen, or neither. */
+async function isNewEvent(client: DbClient, event: { provider: string; id: string }) {
+  const { rowCount } = await client.query(
+    `INSERT INTO webhook_events (provider, event_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+    [event.provider, event.id],
+  );
+  return rowCount === 1;
+}
+
 async function setOwner(client: DbClient, ownerId: string) {
   await client.query("SELECT set_config('app.owner_id', $1, true)", [ownerId]);
 }

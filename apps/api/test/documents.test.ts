@@ -97,14 +97,15 @@ test('from upload to answer, and only for the owner', async () => {
 
   const mine = await ask(asha, 'What does delivery to Surat cost?');
   expect(mine.body).toEqual({
+    searchedFor: 'What does delivery to Surat cost?',
     answer: 'Delivery to Surat costs 600 rupees.',
     sources: [{ title: 'Prices', page: 2, text: 'Delivery to Surat costs 600 rupees.' }],
   });
-  expect((await ask(asha, 'Do elephants fly?')).body).toEqual({ answer: null, sources: [] });
+  expect((await ask(asha, 'Do elephants fly?')).body).toMatchObject({ answer: null, sources: [] });
 
   // Another owner sees nothing, finds nothing and can delete nothing.
   expect((await list(ravi)).documents).toEqual([]);
-  expect((await ask(ravi, 'What does delivery to Surat cost?')).body).toEqual({
+  expect((await ask(ravi, 'What does delivery to Surat cost?')).body).toMatchObject({
     answer: null,
     sources: [],
   });
@@ -187,6 +188,31 @@ test('questions must be short text', async () => {
   }
 });
 
+test('a follow-up is searched as a full question, and the history is limited', async () => {
+  const claims = { ...asha, sub: 'user_follow' };
+  await upload(claims, makePdf([['Delivery to Surat costs 600 rupees.']]));
+  await runJobs();
+  const send = async (history: unknown) =>
+    request(app)
+      .post('/v1/questions')
+      .set('Authorization', await bearer(claims))
+      .send({ question: 'And how long?', history });
+  expect((await send([])).body).toMatchObject({ answer: null, searchedFor: 'And how long?' });
+  const turn = { question: 'What is the price of delivery to Surat?', answer: '600 rupees' };
+  expect((await send([turn])).body).toMatchObject({
+    answer: 'Delivery to Surat costs 600 rupees.',
+    searchedFor: 'What is the price of delivery to Surat? And how long?',
+  });
+  for (const bad of [
+    [turn, turn, turn, turn],
+    [{ ...turn, role: 'system' }],
+    [{ ...turn, answer: 'x'.repeat(1001) }],
+    'text',
+  ]) {
+    expect((await send(bad)).status).toBe(400);
+  }
+});
+
 test('too many questions are refused, and each owner has their own count', async () => {
   const redis = new Redis(process.env['TEST_REDIS_URL'] ?? '');
   const limited = createApp({ ...options, limit: createRateLimiter(redis) });
@@ -223,11 +249,12 @@ test('an answer with invented facts becomes "I do not know"', async () => {
     ...options,
     model: {
       name: 'inventing',
+      rewrite: (question) => Promise.resolve(question),
       reply: (_question, passages) =>
         Promise.resolve({ answer: 'A full service costs 999 rupees.', sources: passages }),
     },
   });
-  expect((await ask(claims, 'What does a full service cost?', inventing)).body).toEqual({
+  expect((await ask(claims, 'What does a full service cost?', inventing)).body).toMatchObject({
     answer: null,
     sources: [],
   });

@@ -2,7 +2,7 @@ import { LIMITS, withOwner, type Logger } from '@rag/shared';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { z } from 'zod';
-import { answerQuestion, type AnswerServices } from './answer.js';
+import { answerInChat, type AnswerServices } from './answer.js';
 import {
   requireApproval,
   requireOwner,
@@ -19,9 +19,12 @@ import {
   type DocumentServices,
 } from './documents.js';
 import { ApiError } from './errors.js';
+import { clerkWebhook } from './clerk-webhook.js';
 import type { RateLimiter } from './rate-limit.js';
 
 export interface AppOptions extends DocumentServices, AnswerServices {
+  /** Without it, the webhook address answers 404. */
+  clerkWebhookSecret?: string | undefined;
   pingRedis: () => Promise<unknown>;
   auth: AuthOptions;
   limit: RateLimiter;
@@ -30,6 +33,17 @@ export interface AppOptions extends DocumentServices, AnswerServices {
 
 const questionBody = z.strictObject({
   question: z.string().trim().min(3).max(LIMITS.questionCharacters),
+  // Sent by the browser, so it is only a hint for understanding the question. The answer
+  // still comes from the documents, and still has to match them.
+  history: z
+    .array(
+      z.strictObject({
+        question: z.string().max(LIMITS.questionCharacters),
+        answer: z.string().max(LIMITS.historyAnswerCharacters).nullable(),
+      }),
+    )
+    .max(LIMITS.historyTurns)
+    .default([]),
 });
 
 export function createApp(options: AppOptions) {
@@ -105,7 +119,7 @@ export function createApp(options: AppOptions) {
     res.status(204).end();
   });
 
-  v1.post('/questions', requireApproval, express.json({ limit: '8kb' }), async (req, res) => {
+  v1.post('/questions', requireApproval, express.json({ limit: '32kb' }), async (req, res) => {
     const body = questionBody.safeParse(req.body);
     if (!body.success) throw new ApiError(400, 'bad_question');
     const { clerkUserId } = sessionOf(res);
@@ -118,17 +132,24 @@ export function createApp(options: AppOptions) {
       ownerId: owner.id,
       botId: await getBotId(client, owner.id),
     }));
-    const { answer, sources } = await answerQuestion(options, {
-      ...bot,
-      question: body.data.question,
-    });
+    const { answer, sources, searchedFor } = await answerInChat(options, { ...bot, ...body.data });
     res.json({
       answer,
+      searchedFor,
       sources: sources.map(({ title, page, text }) => ({ title, page, text })),
     });
   });
 
   app.use('/v1', v1);
+
+  // Not signed in with a token: the message itself carries a signature.
+  if (options.clerkWebhookSecret) {
+    app.post(
+      '/webhooks/clerk',
+      express.raw({ type: 'application/json', limit: '256kb', inflate: false }),
+      clerkWebhook({ ...options, secret: options.clerkWebhookSecret }),
+    );
+  }
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'not_found' });

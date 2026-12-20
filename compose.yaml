@@ -48,6 +48,7 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD:?run npm run env:init}@redis:6379
       APP_ORIGIN: ${APP_ORIGIN}
       APPROVED_EMAILS: ${APPROVED_EMAILS:-}
+      CLERK_WEBHOOK_SECRET: ${CLERK_WEBHOOK_SECRET:-}
       FILES_DIR: /data/files
       <<: *models
       # The API needs only the public key. Clerk's secret key is given to the website alone.

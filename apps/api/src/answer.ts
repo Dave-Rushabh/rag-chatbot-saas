@@ -1,4 +1,4 @@
-import type { ChatModel, ChatReply, Embedder, Passage, VectorStore } from '@rag/shared';
+import type { ChatModel, ChatReply, Embedder, Passage, Turn, VectorStore } from '@rag/shared';
 
 export interface AnswerServices {
   store: VectorStore;
@@ -7,6 +7,27 @@ export interface AnswerServices {
 }
 
 const DO_NOT_KNOW: ChatReply = { answer: null, sources: [] };
+
+export interface Question {
+  ownerId: string;
+  botId: string;
+  question: string;
+  history?: Turn[];
+}
+
+/**
+ * Answers one question of a chat. A follow-up is first written as a full question, so that the
+ * search and all checks work on one question without the earlier ones.
+ */
+export async function answerInChat(
+  services: AnswerServices,
+  { question, history = [], ...bot }: Question,
+): Promise<ChatReply & { searchedFor: string }> {
+  const searchedFor =
+    history.length > 0 ? await services.model.rewrite(question, history) : question;
+  const reply = await answerQuestion(services, { ...bot, question: searchedFor });
+  return { ...reply, searchedFor };
+}
 
 /**
  * Finds passages, asks the model, then checks the answer. There are three ways to end with
@@ -17,7 +38,7 @@ const DO_NOT_KNOW: ChatReply = { answer: null, sources: [] };
  */
 export async function answerQuestion(
   { store, embedder, model }: AnswerServices,
-  { ownerId, botId, question }: { ownerId: string; botId: string; question: string },
+  { ownerId, botId, question }: Omit<Question, 'history'>,
 ): Promise<ChatReply> {
   const [vector] = await embedder.embed([question], 'question');
   if (!vector) return DO_NOT_KNOW;

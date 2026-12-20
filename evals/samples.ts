@@ -1,8 +1,14 @@
 /**
- * The sample document and its test questions. The shop and everything about it is invented.
- * "npm run sample" writes samples/blue-lantern-handbook.pdf from this text.
+ * The sample documents. The shop and everything about it is invented.
+ * "npm run sample" writes the PDF files in samples/ from this text.
  */
-export const HANDBOOK = [
+export interface Sample {
+  file: string;
+  title: string;
+  pages: string[];
+}
+
+const HANDBOOK = [
   `Blue Lantern Bicycles: customer handbook
 Blue Lantern Bicycles is a small shop in Ahmedabad that sells and repairs bicycles.
 The shop was opened in 2014 by two sisters, Kavya and Mira Solanki.
@@ -48,26 +54,34 @@ Membership
 The Lantern Club costs 999 rupees a year. Members get 10 percent off all repairs.`,
 ];
 
-export interface TestQuestion {
-  question: string;
-  /** Every one of these must be in the answer. An empty list means "I don't know". */
-  expect: string[];
-  page?: number;
-}
+const TOURS = [
+  `Blue Lantern Bicycles: guided tours
+Guided tours start at the shop. Every tour needs at least 4 riders and takes at most 12.
+Book a tour at least 3 days before it starts by writing to tours@bluelantern.example.
 
-export const QUESTIONS: TestQuestion[] = [
-  { question: 'On which day of the week is the shop closed?', expect: ['Monday'], page: 1 },
-  { question: 'Until what time is the shop open on Sunday?', expect: ['16:00'], page: 1 },
-  { question: 'How many days do I have to return an unused bicycle?', expect: ['21'], page: 2 },
-  { question: 'How long does it take to get a refund?', expect: ['7'], page: 2 },
-  { question: 'How much is delivery inside Ahmedabad?', expect: ['150'], page: 2 },
-  { question: 'How long is the warranty on the frame?', expect: ['5'], page: 3 },
-  { question: 'What does a full service cost?', expect: ['1,200'], page: 3 },
-  { question: 'How much is the deposit for a rental?', expect: ['2,000'], page: 4 },
-  { question: 'What is the minimum age to rent a bicycle?', expect: ['16'], page: 4 },
-  { question: 'What discount do Lantern Club members get on repairs?', expect: ['10'], page: 4 },
-  { question: 'Do you sell motorcycles?', expect: [] },
-  { question: 'What is the phone number of the shop?', expect: [] },
-  { question: 'Who won the cricket world cup in 2011?', expect: [] },
-  { question: 'Do you offer student discounts?', expect: [] },
+Old City Tour
+The Old City Tour is 14 kilometres long and takes 3 hours. It starts at 6:30 in the morning.
+It costs 800 rupees for an adult and 400 rupees for a child.
+The tour stops for breakfast at a family bakery. Breakfast is included in the price.
+
+Lake Tour
+The Lake Tour is 32 kilometres long and takes 5 hours. It starts at 7:00 in the morning.
+It costs 1,500 rupees. Children under 12 cannot join, because part of the road has heavy traffic.`,
+  `Cancelling a tour
+If you cancel 48 hours or more before the start, you get all your money back.
+If you cancel later, you get half of your money back.
+If the shop cancels a tour because of heavy rain, you can choose a new date or a full refund.
+
+What to bring
+Bring closed shoes, a water bottle and sun cream. The shop lends rain jackets for free.
+Dogs cannot join a tour.
+
+Private tours
+A private tour for a company costs 12,000 rupees for up to 10 people.
+The guides speak Gujarati, Hindi and English.`,
+];
+
+export const SAMPLES: Sample[] = [
+  { file: 'blue-lantern-handbook.pdf', title: 'Handbook', pages: HANDBOOK },
+  { file: 'blue-lantern-tours.pdf', title: 'Tours', pages: TOURS },
 ];

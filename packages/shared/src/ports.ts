@@ -17,10 +17,18 @@ export interface ChatReply {
   sources: Passage[];
 }
 
+/** An earlier question in the same chat, with its answer. */
+export interface Turn {
+  question: string;
+  answer: string | null;
+}
+
 /** Ollama (ollama.ts), or the fake one for tests (fake-model.ts). Later: Amazon Bedrock. */
 export interface ChatModel {
   readonly name: string;
   reply(question: string, passages: Passage[]): Promise<ChatReply>;
+  /** Turns "And on Sunday?" into a question that makes sense without the earlier ones. */
+  rewrite(question: string, history: Turn[]): Promise<string>;
 }
 
 /** Ollama, or the fake one for tests. */

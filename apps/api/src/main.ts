@@ -47,6 +47,7 @@ function start() {
     model,
     embedder,
     log,
+    clerkWebhookSecret: env.CLERK_WEBHOOK_SECRET,
     queue: {
       add: async (job) => {
         await documents.add('process', job, {
