@@ -94,6 +94,14 @@ test('tokens with a wrong signature or algorithm are refused', async () => {
   expect((await me(hmac)).status).toBe(401);
 });
 
+test('another kind of token from the same Clerk instance is not a login', async () => {
+  for (const cat of ['cl_B7d4PD222AAA', 'cl_B7d4PD333AAA', '']) {
+    expect((await me(await stub.token({}, undefined, cat))).body).toEqual({
+      error: 'not_signed_in',
+    });
+  }
+});
+
 const past = Math.floor(Date.now() / 1000) - 3600;
 test.each([
   ['expired', { exp: past }, 401, 'not_signed_in'],

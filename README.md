@@ -235,7 +235,7 @@ sequenceDiagram
   Owner->>Web: Open /dashboard
   Web->>Web: Check the session on the server
   Web->>API: GET /v1/me with the session token
-  API->>API: Check signature, issuer, expiry, origin, status and second factor
+  API->>API: Check signature, kind, issuer, expiry, origin, status and second factor
   API->>DB: Set the owner for this transaction, then read
   DB-->>API: Only this owner's rows
   API-->>Web: Account

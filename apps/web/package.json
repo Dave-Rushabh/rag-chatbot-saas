@@ -12,7 +12,8 @@
   },
   "devDependencies": {
     "@types/react": "19.3.4",
-    "@types/react-dom": "19.3.0"
+    "@types/react-dom": "19.3.0",
+    "jose": "6.3.1"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.3",

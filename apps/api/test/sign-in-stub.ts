@@ -21,7 +21,7 @@ export async function createSignInStub() {
   };
 
   /** A token as Clerk makes it. Set a claim to undefined to leave it out. */
-  const token = (claims: JWTPayload = {}, key = privateKey) => {
+  const token = (claims: JWTPayload = {}, key = privateKey, cat = 'cl_B7d4PD111AAA') => {
     const now = Math.floor(Date.now() / 1000);
     return new SignJWT({
       iss: issuer,
@@ -37,7 +37,7 @@ export async function createSignInStub() {
       exp: now + 60,
       ...claims,
     })
-      .setProtectedHeader({ alg: 'RS256', kid: 'stub' })
+      .setProtectedHeader({ alg: 'RS256', kid: 'stub', cat })
       .sign(key);
   };
   return { auth, token, issuer, origin };
