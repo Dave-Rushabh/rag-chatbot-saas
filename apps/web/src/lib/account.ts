@@ -2,6 +2,9 @@ export interface Account {
   id: string;
   createdAt: string;
   credits: number;
+  /** True when the owner's email is on the approved list for the AI. */
+  approved: boolean;
+  model: string;
 }
 
 export type AccountResult =
