@@ -30,6 +30,10 @@ export default tseslint.config(
     },
   },
   {
+    files: ['load/visitors.js'],
+    languageOptions: { globals: { open: 'readonly', __ENV: 'readonly', __VU: 'readonly' } },
+  },
+  {
     // Owner text and AI replies must never be turned into HTML.
     files: ['apps/web/**/*.{ts,tsx}', 'apps/widget/src/**/*.ts'],
     rules: {

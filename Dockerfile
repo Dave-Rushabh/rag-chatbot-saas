@@ -1,7 +1,7 @@
 # One file, four final images: api, worker, widget and web. They share the install and build steps.
 # Build one with:  docker build --target api .
 
-FROM node:24-bookworm-slim AS base
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 WORKDIR /app
 
 # ---- Only the files that decide which packages are installed, so this step is cached.

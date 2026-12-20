@@ -17,16 +17,20 @@ const words = (text: string) =>
 export class FakeChatModel implements ChatModel {
   readonly name = 'fake';
 
-  reply(question: string, passages: Passage[]): Promise<ChatReply> {
+  /** The load test waits here as long as a real model would, without using the processor. */
+  constructor(private readonly delayMs = 0) {}
+
+  async reply(question: string, passages: Passage[]): Promise<ChatReply> {
+    if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
     const asked = words(question);
     let best: { passage: Passage; score: number } | undefined;
     for (const passage of passages) {
       const score = [...words(passage.text)].filter((word) => asked.has(word)).length;
       if (score > (best?.score ?? 0)) best = { passage, score };
     }
-    return Promise.resolve(
-      best ? { answer: best.passage.text, sources: [best.passage] } : { answer: null, sources: [] },
-    );
+    return best
+      ? { answer: best.passage.text, sources: [best.passage] }
+      : { answer: null, sources: [] };
   }
 
   rewrite(question: string, history: Turn[]): Promise<string> {
