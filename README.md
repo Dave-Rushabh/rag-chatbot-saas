@@ -111,6 +111,7 @@ What goes wrong with `gemma3:4b`:
 - **It says "no" instead of "I don't know".** Asked about motorcycles, it says that the shop does not sell them. The documents do not say so. This is the main weakness, and it explains 8 of the 13 misses above.
 - **Wrong facts:** it said that an unused bicycle without its box can be returned (it cannot), and it gave the rental price as the price of the cheapest bicycle.
 - **One miss is only the scoring:** "You get the 2,000 rupees deposit back if there is no damage" is right, but does not contain the expected word.
+- **One of the 32 right answers was shown in English.** It was for an Arabic question, because the translation did not pass the checks.
 - **Some translations sound unnatural.** The Arabic answer about the minimum age uses a wrong word for "riders". The number is right. No native speaker has checked the answers or the questions.
 
 These are short documents in simple English. Real documents would be harder.
