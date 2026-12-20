@@ -162,6 +162,7 @@ function decorate(bot: Bot) {
 
 async function start() {
   if (!site || window.parent === window) return; // opened alone, not on a website
+  if (window.parent !== window.top) return; // the website itself is inside another page
   const bot = await startSession().catch(() => null);
   if (!bot) return; // stays invisible on the customer's page
   decorate(bot);

@@ -349,14 +349,15 @@ sequenceDiagram
     Browser->>Widget: Get the chat window for this key
     Widget->>API: Which websites are verified for this key?
     API-->>Widget: List
+    Note over Widget: Refuses if the browser names a website that is not in the list
     Widget-->>Browser: Chat window, with the list as "frame-ancestors"
-    Note over Browser: Shows the chat only on a website in the list
+    Note over Browser: Shows the chat only if every page around it is in the list
     Browser->>Widget: Start a session (key and website)
     Widget->>API: Key, website and address of the visitor
     API->>API: Check limits, key and website
-    API-->>Browser: Token for this bot and website, 15 minutes
+    API-->>Browser: Token for this bot, website and network, 15 minutes
     Browser->>API: Question with the token, through the widget server
-    API->>API: Check the token, key, website and limits again
+    API->>API: Check the token, key, website, network and limits again
     API-->>Browser: Answer, document name and page
   end
 ```
@@ -491,7 +492,7 @@ erDiagram
 - **No vector index.** Each bot has at most 20 documents, so PostgreSQL can compare every passage, and the result is exact.
 - **Ollama has no internet access.** Anyone who can reach Ollama can make it download from any address. A separate container downloads the models and stops.
 - **The widget loader is tiny and never changes.** An integrity hash works only for a fixed file, so everything that will change lives in the iframe. Released files are committed to Git, and a check refuses any change to them.
-- **The browser enforces the website list.** The chat window is sent with a `frame-ancestors` rule, so it does not even appear on another website.
+- **The website list is checked twice.** The server does not send the chat window to another website. It also sends a `frame-ancestors` rule, so the browser refuses when any page around the chat is not on the list. A copied script tag shows nothing, also inside an iframe.
 - **The tone is a choice from a list.** Free text would let an owner write new rules for the model.
 - **One small database function for visitors.** A visitor has no owner yet, and row-level security hides every key. `find_widget` turns one exact, active key into two ids and shows nothing else.
 - **A small migration runner** instead of a library: about 60 lines that are easy to explain.

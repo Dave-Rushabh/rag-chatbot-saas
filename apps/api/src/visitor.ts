@@ -2,12 +2,13 @@ import { LIMITS, withOwnerId, type FileStore, type Pool, type Tone } from '@rag/
 import { jwtVerify, SignJWT } from 'jose';
 import { createHmac, randomUUID } from 'node:crypto';
 import { ApiError } from './errors.js';
+import { isIPv6 } from 'node:net';
 import type { RateLimiter } from './rate-limit.js';
 
 /**
  * Visitors of a customer's website. They have no account, so nothing here uses Clerk.
  *
- * A visitor gets a token for one bot, one website and 15 minutes. The browser tells us which
+ * A visitor gets a token for one bot, one website, one network and 15 minutes. The browser tells us which
  * website shows the chat. Outside a browser this can be faked, so a copied public key still
  * works in a script. That is why the limits below exist.
  */
@@ -71,6 +72,24 @@ export async function findBot(pool: Pool, publicKey: string): Promise<VisitorBot
 const addressKey = (address: string, secret: Uint8Array) =>
   createHmac('sha256', secret).update(`address:${address}`).digest('base64url').slice(0, 22);
 
+/**
+ * The network of an address: the first three numbers of IPv4, or the first half of IPv6. Phones
+ * often change the rest of their address, and that must not end a chat.
+ */
+export function networkOf(address: string): string {
+  if (!isIPv6(address)) return address.split('.').slice(0, 3).join('.');
+  const [start = '', end] = address.toLowerCase().split('::');
+  const groups = start ? start.split(':') : [];
+  if (end !== undefined) {
+    const last = end ? end.split(':').length : 0;
+    while (groups.length + last < 8) groups.push('0');
+  }
+  return groups
+    .slice(0, 4)
+    .map((group) => parseInt(group, 16).toString(16))
+    .join(':');
+}
+
 async function requireRoom(limit: RateLimiter, key: string, max: number, seconds: number) {
   if (!(await limit(key, max, seconds))) throw new ApiError(429, 'slow_down');
 }
@@ -86,7 +105,11 @@ export async function startSession(
   // One answer for a wrong key and a wrong website, so that nobody can test keys.
   if (!bot?.sites.includes(input.site)) throw new ApiError(403, 'not_allowed_here');
 
-  const token = await new SignJWT({ key: input.publicKey, site: input.site })
+  const token = await new SignJWT({
+    key: input.publicKey,
+    site: input.site,
+    net: addressKey(networkOf(input.address), tokenSecret),
+  })
     .setProtectedHeader({ alg: 'HS256' })
     .setAudience('visitor')
     .setSubject(randomUUID())
@@ -106,11 +129,13 @@ export async function startSession(
 
 /**
  * Checks a visitor's token. The key and the website are looked up again for every question, so
- * cancelling a key or removing a website works at once and not after 15 minutes.
+ * cancelling a key or removing a website works at once and not after 15 minutes. A token that
+ * moved to another network is refused, so it cannot be handed to other people.
  */
 export async function readVisitor(
   { pool, tokenSecret }: VisitorServices,
   authorization: string | undefined,
+  address: string,
 ): Promise<Visitor & { bot: VisitorBot }> {
   const token = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(authorization ?? '')?.[1];
   const expired = new ApiError(401, 'session_ended');
@@ -122,8 +147,9 @@ export async function readVisitor(
   }).catch(() => {
     throw expired;
   });
-  const { key, site, sub } = payload;
+  const { key, site, sub, net } = payload;
   if (typeof key !== 'string' || typeof site !== 'string' || !sub) throw expired;
+  if (net !== addressKey(networkOf(address), tokenSecret)) throw expired;
   const bot = await findBot(pool, key);
   if (!bot?.sites.includes(site)) throw new ApiError(403, 'not_allowed_here');
   return { ownerId: bot.ownerId, botId: bot.botId, sessionId: sub, publicKey: key, site, bot };
