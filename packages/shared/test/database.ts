@@ -37,7 +37,9 @@ export async function createTestDatabase() {
     migrationUrl: migrationUrl.href,
     async drop() {
       await pool.end();
-      await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
+      // Without FORCE, PostgreSQL waits a few seconds for closing connections, and a test
+      // that forgets to close one fails here.
+      await admin.query(`DROP DATABASE ${name}`);
       await admin.query(`DROP ROLE ${name}`);
       await admin.end();
     },
