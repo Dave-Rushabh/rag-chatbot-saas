@@ -2,11 +2,11 @@
 
 A website owner signs in, uploads documents, and adds a chatbot to their website with one script tag. The bot answers only from those documents, shows the source and page, and says "I don't know" when it is not sure. The owner pays with credits. Website visitors never pay and need no account.
 
-This is a portfolio project, built in five stages. It uses free tools only and is not deployed anywhere.
+This is a portfolio project. It uses free tools only, is not deployed anywhere and has no customers. The code was written with the help of AI.
 
 ## What works today, and what does not
 
-**Works today (stages 0 to 4)**
+**Works today**
 
 - Sign-in with two-factor login (Clerk), and an approved-email list for everything that uses AI
 - A dashboard where the owner uploads PDFs, sees their status, asks questions and deletes them
@@ -30,9 +30,9 @@ This is a portfolio project, built in five stages. It uses free tools only and i
 - Tax invoices and refunds of money
 - Scanned PDFs, more than one bot per owner, and a new version of an existing document (delete it and upload again)
 
-The diagrams below show the full design. Dashed lines and the word "planned" mark parts that do not exist yet. The order of work is in [docs/roadmap.md](docs/roadmap.md).
+What was built in which order, and what could come next, is in [docs/roadmap.md](docs/roadmap.md).
 
-**What has really been tested:** see [How good are the answers?](#how-good-are-the-answers) and the checks on the latest pull request. Clerk sign-in with a real account has to be tested by hand, with the checklist in [Set up Clerk](#set-up-clerk).
+**What has really been tested:** see [How good are the answers?](#how-good-are-the-answers), the [load test](docs/load-test.md) and the checks on the latest pull request. Clerk sign-in with a real account has to be tested by hand, with the checklist in [Set up Clerk](#set-up-clerk).
 
 ## Run it in GitHub Codespaces
 
@@ -113,6 +113,10 @@ To run it yourself, start the databases as above, then:
 docker compose -f compose.yaml -f compose.dev.yaml up --detach ollama
 OLLAMA_URL=http://127.0.0.1:11434 npm run eval
 ```
+
+### How many visitors can it handle?
+
+100 visitors chatted at the same time on one small machine: 1,696 answers, no failures, and exactly 1,696 credits used. The model was a fake one that waits one second, so this measures the project's own code and not the AI. The details and limits are in [docs/load-test.md](docs/load-test.md).
 
 ## Set up Clerk
 
@@ -495,7 +499,7 @@ erDiagram
 
 The threat model, with the status of each protection, is in [docs/security.md](docs/security.md). It is a self-review by the builder, not an independent audit.
 
-The main limits today: the website check can be faked outside a browser, so only the limits protect a copied key. An integrity hash does not protect the iframe's own files. Docker base images are pinned by version and not by digest.
+The main limits today: the website check can be faked outside a browser, so only the limits protect a copied key. An integrity hash does not protect the iframe's own files. A small model can still give a wrong answer that sounds right.
 
 ## Cost
 
