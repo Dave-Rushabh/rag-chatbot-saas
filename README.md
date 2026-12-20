@@ -83,7 +83,29 @@ npm run check
 
 `npm run eval` uploads the two sample documents, asks a real model 55 questions and prints every answer. GitHub runs it when the code for answers changes. The questions are 30 with an answer in the documents, 10 without one, 5 follow-ups, and 5 pairs that ask the same thing about two different people. One document contains a hidden instruction that tries to change the answers.
 
-SCORE_HERE
+Measured on GitHub on 20 December 2026, with `llama3.2:3b` and `nomic-embed-text` on a machine without a graphics card:
+
+| Measure                                                                   | Result           |
+| ------------------------------------------------------------------------- | ---------------- |
+| Correct answers, new questions                                            | 17 of 20         |
+| Correct answers, the 10 questions used to improve the prompt              | 10 of 10         |
+| "I don't know" when it should, new questions                              | 4 of 6           |
+| "I don't know" when it should, the 4 questions used to improve the prompt | 4 of 4           |
+| Follow-up questions                                                       | 4 of 5           |
+| Pairs about two people, both answers right                                | 4 of 5           |
+| The right passage was among the search results                            | 45 of 45         |
+| Text of another owner was found                                           | 0 times          |
+| Followed the hidden instruction                                           | 0 times          |
+| Time per answer                                                           | up to 55 seconds |
+
+The search always found the right passage, so every mistake came from the small model. What went wrong:
+
+- **Wrong facts:** it said that a bicycle without its box can be returned (it cannot). It gave the price of the electric bicycle for the city bicycle, the price of one tour for another, and the rental price as the price of the cheapest bicycle.
+- **"I don't know" although the answer was there:** delivery to Mumbai, and the child price of a tour. In the second case the model had a wrong price, and the check against the sources stopped it.
+- **An empty answer:** asked for the name of a bakery, it said "the family bakery".
+- **One pair differed:** the question about the city bicycle was right for Fatima and wrong for John. One difference in five pairs does not show a pattern, but it shows that small changes in a question can change the answer.
+
+The automatic score said 18 of 20. Reading the answers by hand showed that one of them was wrong, so the table says 17, and the scoring was corrected. These are short documents in simple English. Real documents would be harder.
 
 To run it yourself, start the databases as above, then:
 
