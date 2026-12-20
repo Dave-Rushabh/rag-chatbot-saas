@@ -28,6 +28,8 @@ RUN npm ci --omit=dev --no-audit --no-fund -w packages/shared -w apps/worker
 # ---- Final images. They run as the "node" user, who owns none of the app files.
 FROM base AS runtime
 ENV NODE_ENV=production
+# A new Docker volume copies this owner, so the api can write uploaded files.
+RUN mkdir -p /data/files && chown node:node /data/files
 
 FROM runtime AS api
 COPY --from=api-packages /app ./

@@ -1,10 +1,12 @@
-# For running the tests outside Docker: opens PostgreSQL and Redis on this machine only.
+# For running the tests outside Docker: opens PostgreSQL, Redis and Ollama on this machine only.
 # Use it through: npm run db:up
 services:
   postgres:
     ports: ['127.0.0.1:5432:5432']
   redis:
     ports: ['127.0.0.1:6379:6379']
+  ollama:
+    ports: ['127.0.0.1:11434:11434']
 
 networks:
   # An internal network cannot publish ports.

@@ -9,6 +9,11 @@ x-app: &app
   cap_drop: [ALL]
   security_opt: ['no-new-privileges:true']
 
+x-models: &models
+  MODEL_PROVIDER: ${MODEL_PROVIDER:-ollama}
+  CHAT_MODEL: ${CHAT_MODEL:-llama3.2:3b}
+  EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+
 services:
   web:
     <<: *app
@@ -42,8 +47,12 @@ services:
       DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD:?run npm run env:init}@postgres:5432/rag
       REDIS_URL: redis://:${REDIS_PASSWORD:?run npm run env:init}@redis:6379
       APP_ORIGIN: ${APP_ORIGIN}
+      APPROVED_EMAILS: ${APPROVED_EMAILS:-}
+      FILES_DIR: /data/files
+      <<: *models
       # The API needs only the public key. Clerk's secret key is given to the website alone.
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
+    volumes: ['files:/data/files']
     networks: [front, data]
     depends_on: &data-ready
       migrate: { condition: service_completed_successfully }
@@ -66,7 +75,12 @@ services:
     environment:
       DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD}@postgres:5432/rag
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
-    # No internet access: this container will read uploaded PDFs in stage 1.
+      FILES_DIR: /data/files
+      <<: *models
+    # This container opens uploaded PDFs, so it has no internet access, limited memory, and
+    # can only read the files.
+    volumes: ['files:/data/files:ro']
+    mem_limit: 1g
     networks: [data]
     depends_on: *data-ready
     healthcheck:
@@ -131,22 +145,42 @@ services:
       timeout: 5s
       retries: 12
 
-  # Optional, and not used by the app until stage 1: docker compose --profile ollama up
+  # Runs the models on this machine. .env switches it on with COMPOSE_PROFILES=ollama.
+  # It has no internet access: the worker can talk to it, and Ollama can be asked to download
+  # from any address, which would be a way out for a hacked PDF reader.
   ollama:
     image: ollama/ollama:0.40.25
     profiles: [ollama]
     restart: unless-stopped
     security_opt: ['no-new-privileges:true']
     volumes: [ollama-data:/root/.ollama]
-    networks: [front, data]
+    networks: [data]
+    depends_on:
+      ollama-pull: { condition: service_completed_successfully }
     healthcheck:
       test: ['CMD', 'ollama', 'list']
       interval: 15s
       timeout: 10s
       retries: 5
 
+  # Downloads the two models on the first start (about 2.3 GB), then stops. Only this
+  # container has internet access, and no other container can reach it.
+  ollama-pull:
+    image: ollama/ollama:0.40.25
+    profiles: [ollama]
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        ollama serve & until ollama list > /dev/null 2>&1; do sleep 1; done
+        ollama pull "$$EMBED_MODEL" && ollama pull "$$CHAT_MODEL"
+    environment: *models
+    security_opt: ['no-new-privileges:true']
+    volumes: [ollama-data:/root/.ollama]
+    networks: [download]
+
 networks:
   front:
+  download:
   # No route to the internet.
   data:
     internal: true
@@ -155,3 +189,4 @@ volumes:
   postgres-data:
   redis-data:
   ollama-data:
+  files:

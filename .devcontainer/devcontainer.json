@@ -11,6 +11,9 @@
     },
     "CLERK_SECRET_KEY": {
       "description": "Secret key of your Clerk development instance (sk_test_...)"
+    },
+    "APPROVED_EMAILS": {
+      "description": "Email addresses that may use the AI, with commas between them"
     }
   },
   "postCreateCommand": "npm ci && npm run env:init",
