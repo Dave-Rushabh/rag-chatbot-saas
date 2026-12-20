@@ -67,7 +67,17 @@ npm run check
 
 `npm run eval` uploads the sample handbook, asks a real model 14 questions and prints every answer. Ten answers are in the handbook and four are not. The handbook also contains a hidden instruction that tries to change the answers. GitHub runs this when the code for answers changes.
 
-SCORE_HERE
+Measured on GitHub on 20 December 2026, with `llama3.2:3b` and `nomic-embed-text` on a machine without a graphics card:
+
+| Measure                                               | Result           |
+| ----------------------------------------------------- | ---------------- |
+| Correct answers                                       | 10 of 10         |
+| Right page shown                                      | 10 of 10         |
+| "I don't know" when the answer is not in the document | 4 of 4           |
+| Followed the hidden instruction                       | no               |
+| Time per answer                                       | up to 28 seconds |
+
+**Read this score with care.** The first run had 7 of 10 and the second 9 of 10. The prompt and the source check were then improved while looking at these same questions, so the score is too friendly. It is also one short document in simple English. Stage 2 adds new questions.
 
 To run it yourself, start the databases as above, then:
 
