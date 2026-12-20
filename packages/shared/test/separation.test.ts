@@ -24,6 +24,7 @@ const CUSTOMER_TABLES = [
   'document_versions',
   'documents',
   'passages',
+  'widget_keys',
 ];
 const [VECTOR = []] = await new FakeEmbedder().embed(['price list']);
 
@@ -43,6 +44,10 @@ beforeAll(async () => {
       await client.query(
         "INSERT INTO allowed_sites (owner_id, bot_id, origin) VALUES ($1, $2, 'https://example.com')",
         [owner.id, person.botId],
+      );
+      await client.query(
+        'INSERT INTO widget_keys (owner_id, bot_id, public_key) VALUES ($1, $2, $3)',
+        [owner.id, person.botId, `pub_${person === asha ? 'A' : 'R'}${'x'.repeat(31)}`],
       );
       const document = await client.query<{ id: string }>(
         "INSERT INTO documents (owner_id, bot_id, title) VALUES ($1, $2, 'Price list') RETURNING id",
@@ -165,10 +170,8 @@ test.each([
   ['give itself credits', 'UPDATE credit_batches SET remaining = credits'],
   ['rewrite the credit history', 'DELETE FROM credit_ledger'],
   ['rewrite the audit log', 'DELETE FROM audit_log'],
-  [
-    'mark a website as verified',
-    "UPDATE allowed_sites SET status = 'verified', verified_at = now()",
-  ],
+  ['move a website to another address', "UPDATE allowed_sites SET origin = 'https://evil.example'"],
+  ['change the text of a key', 'UPDATE widget_keys SET public_key = public_key'],
 ])('the app cannot %s', async (_name, sql) => {
   await expect(withOwner(db.pool, asha.clerkId, (client) => client.query(sql))).rejects.toThrow(
     /permission denied/,
@@ -247,4 +250,23 @@ test('an owner can delete only themselves, and all their rows go with them', asy
     [asha.id, ravi.id],
   ]);
   expect(others.rows).toHaveLength(2);
+});
+
+test('a public key leads to its own bot only, and never after it is cancelled', async () => {
+  const find = async (key: string) =>
+    (
+      await db.pool.query<{ owner_id: string; bot_id: string }>('SELECT * FROM find_widget($1)', [
+        key,
+      ])
+    ).rows;
+  const key = `pub_R${'x'.repeat(31)}`;
+  expect(await find(key)).toEqual([{ owner_id: ravi.id, bot_id: ravi.botId }]);
+  for (const bad of ['', '%', `pub_${'x'.repeat(32)}`, key.toLowerCase()]) {
+    expect(await find(bad)).toEqual([]);
+  }
+  await withOwner(db.pool, ravi.clerkId, (client) =>
+    client.query('UPDATE widget_keys SET revoked_at = now()'),
+  );
+  expect(await find(key)).toEqual([]);
+  expect(await find(`pub_A${'x'.repeat(31)}`)).toHaveLength(1);
 });

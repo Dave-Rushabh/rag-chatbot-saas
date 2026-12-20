@@ -131,3 +131,51 @@ summary {
   min-height: 2rem;
   cursor: pointer;
 }
+
+select {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--page);
+  color: inherit;
+  font: inherit;
+}
+
+.stack {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.stack input,
+.stack select {
+  display: block;
+  width: 100%;
+}
+
+.stack input[type='color'] {
+  width: 5rem;
+  padding: 0.25rem;
+}
+
+.list li.column {
+  display: block;
+}
+
+.key {
+  padding-bottom: 1.5rem;
+}
+
+pre {
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+code {
+  overflow-wrap: anywhere;
+}

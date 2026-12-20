@@ -1,4 +1,4 @@
-import type { ChatModel, ChatReply, Embedder, Passage, Turn, VectorStore } from '@rag/shared';
+import type { ChatModel, ChatReply, Embedder, Passage, Tone, Turn, VectorStore } from '@rag/shared';
 
 export interface AnswerServices {
   store: VectorStore;
@@ -13,6 +13,7 @@ export interface Question {
   botId: string;
   question: string;
   history?: Turn[];
+  tone?: Tone;
 }
 
 /**
@@ -38,7 +39,7 @@ export async function answerInChat(
  */
 export async function answerQuestion(
   { store, embedder, model }: AnswerServices,
-  { ownerId, botId, question }: Omit<Question, 'history'>,
+  { ownerId, botId, question, tone }: Omit<Question, 'history'>,
 ): Promise<ChatReply> {
   const [vector] = await embedder.embed([question], 'question');
   if (!vector) return DO_NOT_KNOW;
@@ -52,7 +53,7 @@ export async function answerQuestion(
   });
   if (passages.length === 0) return DO_NOT_KNOW;
 
-  const reply = await model.reply(question, passages);
+  const reply = await model.reply(question, passages, tone);
   if (reply.answer === null || !isSupported(reply.answer, question, reply.sources)) {
     return DO_NOT_KNOW;
   }

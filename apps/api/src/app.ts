@@ -20,9 +20,14 @@ import {
 } from './documents.js';
 import { ApiError } from './errors.js';
 import { clerkWebhook } from './clerk-webhook.js';
+import { questionBody } from './questions.js';
+import type { VisitorServices } from './visitor.js';
+import { addOwnerWidgetRoutes, createVisitorRouter } from './widget-routes.js';
+import type { SiteServices } from './widget-settings.js';
 import type { RateLimiter } from './rate-limit.js';
 
-export interface AppOptions extends DocumentServices, AnswerServices {
+export interface AppOptions
+  extends DocumentServices, AnswerServices, SiteServices, VisitorServices {
   /** Without it, the webhook address answers 404. */
   clerkWebhookSecret?: string | undefined;
   pingRedis: () => Promise<unknown>;
@@ -30,21 +35,6 @@ export interface AppOptions extends DocumentServices, AnswerServices {
   limit: RateLimiter;
   log: Logger;
 }
-
-const questionBody = z.strictObject({
-  question: z.string().trim().min(3).max(LIMITS.questionCharacters),
-  // Sent by the browser, so it is only a hint for understanding the question. The answer
-  // still comes from the documents, and still has to match them.
-  history: z
-    .array(
-      z.strictObject({
-        question: z.string().max(LIMITS.questionCharacters),
-        answer: z.string().max(LIMITS.historyAnswerCharacters).nullable(),
-      }),
-    )
-    .max(LIMITS.historyTurns)
-    .default([]),
-});
 
 export function createApp(options: AppOptions) {
   const { pool, pingRedis, auth, limit, log } = options;
@@ -140,7 +130,9 @@ export function createApp(options: AppOptions) {
     });
   });
 
+  addOwnerWidgetRoutes(v1, options);
   app.use('/v1', v1);
+  app.use(createVisitorRouter(options));
 
   // Not signed in with a token: the message itself carries a signature.
   if (options.clerkWebhookSecret) {

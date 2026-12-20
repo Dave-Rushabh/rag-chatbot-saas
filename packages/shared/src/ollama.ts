@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LIMITS } from './limits.js';
-import type { ChatModel, ChatReply, Embedder, Passage, Turn } from './ports.js';
+import type { ChatModel, ChatReply, Embedder, Passage, Tone, Turn } from './ports.js';
 
 async function post<T extends z.ZodType>(
   url: URL,
@@ -59,6 +59,13 @@ Fill in the JSON in this order:
    times exactly. Use "" if there is no quote.
 4. "found": true if the quote answers the question, otherwise false.`;
 
+const TONES: Record<Tone, string> = {
+  friendly: '',
+  formal: '\n\nWrite the answer in a formal and polite style.',
+  brief: '\n\nWrite the answer in as few words as possible.',
+};
+const instructionsFor = (tone: Tone = 'friendly') => SYSTEM_PROMPT + TONES[tone];
+
 const REWRITE_PROMPT = `You receive JSON with the earlier turns of a chat and a new question.
 Write the new question again so that it makes sense alone.
 
@@ -106,9 +113,13 @@ export class OllamaChatModel implements ChatModel {
     readonly name: string,
   ) {}
 
-  async reply(question: string, passages: Passage[]): Promise<ChatReply> {
+  async reply(question: string, passages: Passage[], tone?: Tone): Promise<ChatReply> {
     const numbered = passages.map(({ text }, index) => ({ number: index + 1, text }));
-    const content = await this.chat(SYSTEM_PROMPT, { passages: numbered, question }, REPLY_FORMAT);
+    const content = await this.chat(
+      instructionsFor(tone),
+      { passages: numbered, question },
+      REPLY_FORMAT,
+    );
     return readReply(content, passages);
   }
 

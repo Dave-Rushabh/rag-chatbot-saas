@@ -29,6 +29,8 @@ const makeApp = (changes: Partial<AppOptions> = {}) =>
     store: new PgVectorStore(db.pool),
     model: new FakeChatModel(),
     embedder: new FakeEmbedder(),
+    devSites: [],
+    tokenSecret: new Uint8Array(32).fill(7),
     ...changes,
   });
 

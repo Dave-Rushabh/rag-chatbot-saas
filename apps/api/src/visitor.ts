@@ -1,0 +1,146 @@
+import { LIMITS, withOwnerId, type FileStore, type Pool, type Tone } from '@rag/shared';
+import { jwtVerify, SignJWT } from 'jose';
+import { createHmac, randomUUID } from 'node:crypto';
+import { ApiError } from './errors.js';
+import type { RateLimiter } from './rate-limit.js';
+
+/**
+ * Visitors of a customer's website. They have no account, so nothing here uses Clerk.
+ *
+ * A visitor gets a token for one bot, one website and 15 minutes. The browser tells us which
+ * website shows the chat. Outside a browser this can be faked, so a copied public key still
+ * works in a script. That is why the limits below exist.
+ */
+export interface VisitorServices {
+  pool: Pool;
+  files: FileStore;
+  limit: RateLimiter;
+  /** Signs the tokens. Nothing else uses this secret. */
+  tokenSecret: Uint8Array;
+}
+
+export interface Visitor {
+  ownerId: string;
+  botId: string;
+  sessionId: string;
+  publicKey: string;
+  site: string;
+}
+
+export interface VisitorBot {
+  ownerId: string;
+  botId: string;
+  name: string;
+  color: string;
+  greeting: string;
+  tone: Tone;
+  dailyReplies: number;
+  logoKey: string | null;
+  logoType: string | null;
+  sites: string[];
+}
+
+const KEY = /^pub_[A-Za-z0-9]{32}$/;
+
+/** The bot behind a public key, with its verified websites. null for an unknown key. */
+export async function findBot(pool: Pool, publicKey: string): Promise<VisitorBot | null> {
+  if (!KEY.test(publicKey)) return null;
+  const found = await pool.query<{ ownerId: string; botId: string }>(
+    'SELECT owner_id AS "ownerId", bot_id AS "botId" FROM find_widget($1)',
+    [publicKey],
+  );
+  const ids = found.rows[0];
+  if (!ids) return null;
+  return withOwnerId(pool, ids.ownerId, async (client) => {
+    const bot = await client.query<Omit<VisitorBot, 'ownerId' | 'botId' | 'sites'>>(
+      `SELECT name, color, greeting, tone, daily_replies AS "dailyReplies",
+              logo_key AS "logoKey", logo_type AS "logoType"
+       FROM bots WHERE id = $1`,
+      [ids.botId],
+    );
+    const sites = await client.query<{ origin: string }>(
+      "SELECT origin FROM allowed_sites WHERE bot_id = $1 AND status = 'verified'",
+      [ids.botId],
+    );
+    if (!bot.rows[0]) return null;
+    return { ...ids, ...bot.rows[0], sites: sites.rows.map((row) => row.origin) };
+  });
+}
+
+/** Counts per address without storing the address: it is turned into a keyed hash. */
+const addressKey = (address: string, secret: Uint8Array) =>
+  createHmac('sha256', secret).update(`address:${address}`).digest('base64url').slice(0, 22);
+
+async function requireRoom(limit: RateLimiter, key: string, max: number, seconds: number) {
+  if (!(await limit(key, max, seconds))) throw new ApiError(429, 'slow_down');
+}
+
+export async function startSession(
+  { pool, limit, tokenSecret }: VisitorServices,
+  input: { publicKey: string; site: string; address: string },
+) {
+  const max = LIMITS.visitor;
+  const address = addressKey(input.address, tokenSecret);
+  await requireRoom(limit, `visit:${address}`, max.sessionsPerAddressPerHour, 3600);
+  const bot = await findBot(pool, input.publicKey);
+  // One answer for a wrong key and a wrong website, so that nobody can test keys.
+  if (!bot?.sites.includes(input.site)) throw new ApiError(403, 'not_allowed_here');
+
+  const token = await new SignJWT({ key: input.publicKey, site: input.site })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setAudience('visitor')
+    .setSubject(randomUUID())
+    .setIssuedAt()
+    .setExpirationTime(`${max.sessionMinutes}m`)
+    .sign(tokenSecret);
+  return {
+    token,
+    bot: {
+      name: bot.name,
+      color: bot.color,
+      greeting: bot.greeting,
+      hasLogo: bot.logoKey !== null,
+    },
+  };
+}
+
+/**
+ * Checks a visitor's token. The key and the website are looked up again for every question, so
+ * cancelling a key or removing a website works at once and not after 15 minutes.
+ */
+export async function readVisitor(
+  { pool, tokenSecret }: VisitorServices,
+  authorization: string | undefined,
+): Promise<Visitor & { bot: VisitorBot }> {
+  const token = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(authorization ?? '')?.[1];
+  const expired = new ApiError(401, 'session_ended');
+  if (!token) throw expired;
+  const { payload } = await jwtVerify(token, tokenSecret, {
+    algorithms: ['HS256'],
+    audience: 'visitor',
+    requiredClaims: ['sub', 'exp'],
+  }).catch(() => {
+    throw expired;
+  });
+  const { key, site, sub } = payload;
+  if (typeof key !== 'string' || typeof site !== 'string' || !sub) throw expired;
+  const bot = await findBot(pool, key);
+  if (!bot?.sites.includes(site)) throw new ApiError(403, 'not_allowed_here');
+  return { ownerId: bot.ownerId, botId: bot.botId, sessionId: sub, publicKey: key, site, bot };
+}
+
+/** Small limits first, so that one visitor cannot use up the limit of the whole bot. */
+export async function countQuestion(
+  { limit, tokenSecret }: VisitorServices,
+  visitor: Visitor & { bot: VisitorBot },
+  rawAddress: string,
+): Promise<void> {
+  const max = LIMITS.visitor;
+  const address = addressKey(rawAddress, tokenSecret);
+  await requireRoom(limit, `say:${visitor.sessionId}`, max.questionsPerSessionPerMinute, 60);
+  await requireRoom(limit, `say:${address}`, max.questionsPerAddressPerMinute, 60);
+  await requireRoom(limit, `say:${address}`, max.questionsPerAddressPerDay, 86_400);
+  if (!(await limit(`bot:${visitor.botId}`, visitor.bot.dailyReplies, 86_400))) {
+    throw new ApiError(429, 'bot_is_resting');
+  }
+}

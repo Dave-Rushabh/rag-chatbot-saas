@@ -14,7 +14,7 @@ export function findEnvProblems(env: Record<string, string | undefined>): string
   if (!env['CLERK_SECRET_KEY']?.startsWith('sk_test_')) {
     problems.push(`CLERK_SECRET_KEY must be a development key (sk_test_...). ${help}`);
   }
-  for (const name of ['API_URL', 'APP_ORIGIN']) {
+  for (const name of ['API_URL', 'APP_ORIGIN', 'WIDGET_ORIGIN']) {
     if (!URL.canParse(env[name] ?? '')) problems.push(`${name} must be a URL`);
   }
   return problems;

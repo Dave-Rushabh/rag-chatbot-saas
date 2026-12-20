@@ -7,15 +7,19 @@ const { CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: domain } = pro
 if (existsSync('.env')) {
   console.log('.env already exists, so it was not changed.');
 } else {
-  const origin =
-    CODESPACE_NAME && domain ? `https://${CODESPACE_NAME}-3000.${domain}` : 'http://localhost:3000';
+  const originOf = (port) =>
+    CODESPACE_NAME && domain
+      ? `https://${CODESPACE_NAME}-${port}.${domain}`
+      : `http://localhost:${port}`;
   const text = readFileSync('.env.example', 'utf8')
     .replace(/^#.*\n/gm, '')
     .replace(/change-me/g, () => randomBytes(24).toString('hex'))
-    .replace(/^APP_ORIGIN=.*$/m, `APP_ORIGIN=${origin}`)
+    .replace(/^(\w+_ORIGIN)=.*:(\d+)$/gm, (_, name, port) => `${name}=${originOf(port)}`)
+    // In a codespace, GitHub's port forwarding is one proxy in front of the widget server.
+    .replace(/^TRUSTED_PROXIES=0$/m, `TRUSTED_PROXIES=${CODESPACE_NAME ? 1 : 0}`)
     .trimStart();
   writeFileSync('.env', text, { mode: 0o600 });
-  console.log(`Created .env for ${origin}`);
+  console.log(`Created .env for ${originOf(3000)}`);
 }
 
 const needed = {

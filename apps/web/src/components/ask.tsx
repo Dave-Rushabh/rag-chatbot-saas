@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type SubmitEvent } from 'react';
-import { messageFor } from '../lib/messages';
+import { problemOf, send } from '../lib/request';
 
 interface Reply {
   question: string;
@@ -29,22 +29,14 @@ export function Ask() {
       .map((turn) => ({ question: turn.question, answer: turn.answer?.slice(0, 1000) ?? null }));
     setAsking(true);
     setMessage('');
-    try {
-      const response = await fetch('/api/owner/questions', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ question, history }),
-      });
-      const body = (await response.json()) as Omit<Reply, 'question'> & { error?: string };
-      if (response.ok) {
-        setChat([...chat, { ...body, question }]);
-        form.reset();
-      } else setMessage(messageFor(body.error));
-    } catch {
-      setMessage(messageFor('unavailable'));
-    } finally {
-      setAsking(false);
+    const work = send<Omit<Reply, 'question'>>('POST', '/questions', { question, history });
+    const problem = await problemOf(work);
+    if (problem) setMessage(problem);
+    else {
+      setChat([...chat, { ...((await work) as Omit<Reply, 'question'>), question }]);
+      form.reset();
     }
+    setAsking(false);
   }
 
   return (

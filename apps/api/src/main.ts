@@ -48,6 +48,8 @@ function start() {
     embedder,
     log,
     clerkWebhookSecret: env.CLERK_WEBHOOK_SECRET,
+    devSites: env.DEV_SITES,
+    tokenSecret: new TextEncoder().encode(env.VISITOR_TOKEN_SECRET),
     queue: {
       add: async (job) => {
         await documents.add('process', job, {

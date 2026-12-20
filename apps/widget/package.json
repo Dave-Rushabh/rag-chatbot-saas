@@ -1,13 +1,18 @@
 {
   "name": "@rag/widget",
   "private": true,
-  "version": "0.1.0-dev",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run --exclude test/browser.test.ts",
-    "test:browser": "vitest run test/browser.test.ts"
+    "build": "tsc -p server && node scripts/build-frame.mjs",
+    "start": "node dist/server/main.js",
+    "release": "node scripts/make-release.mjs",
+    "typecheck": "tsc -p server && tsc --noEmit",
+    "test": "npm run build && vitest run --exclude test/browser.test.ts",
+    "test:browser": "npm run build && vitest run test/browser.test.ts"
+  },
+  "dependencies": {
+    "express": "5.3.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

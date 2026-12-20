@@ -17,6 +17,7 @@ const settings = {
   PORT: '3187',
   APP_ORIGIN: 'http://localhost:3187',
   API_URL: 'http://127.0.0.1:1',
+  WIDGET_ORIGIN: 'http://localhost:3002',
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from('stub.clerk.accounts.dev$').toString('base64')}`,
   CLERK_SECRET_KEY: 'sk_test_not_a_real_key',
 };
@@ -90,8 +91,9 @@ test('the owner routes refuse other websites and signed-out visitors', async () 
     const signedOut = await send('same-origin');
     expect([signedOut.status, await signedOut.json()]).toEqual([401, { error: 'not_signed_in' }]);
   }
-  const path = await fetch(`${url}/api/owner/documents/..%2Fme`, { method: 'DELETE' });
-  expect(path.status).toBe(404);
+  for (const path of ['documents/..%2Fme', 'me', '%2e%2e/health/ready', 'widget/../me']) {
+    expect((await fetch(`${url}/api/owner/${path}`, { method: 'DELETE' })).status).toBe(404);
+  }
 });
 
 test('the account request handles each API answer', async () => {

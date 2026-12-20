@@ -17,9 +17,11 @@
     }
   },
   "postCreateCommand": "npm ci && npm run env:init",
-  "forwardPorts": [3000],
+  "forwardPorts": [3000, 3002, 3003],
   "portsAttributes": {
-    "3000": { "label": "Website", "onAutoForward": "notify" }
+    "3000": { "label": "Website", "onAutoForward": "notify" },
+    "3002": { "label": "Widget" },
+    "3003": { "label": "Demo shop" }
   },
   "customizations": {
     "vscode": {

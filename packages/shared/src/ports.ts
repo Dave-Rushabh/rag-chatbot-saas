@@ -10,6 +10,9 @@ export interface Passage {
   text: string;
 }
 
+/** How the bot writes. A fixed list, so that nobody can add rules for the model here. */
+export type Tone = 'friendly' | 'formal' | 'brief';
+
 export interface ChatReply {
   /** null means "I don't know". */
   answer: string | null;
@@ -26,7 +29,7 @@ export interface Turn {
 /** Ollama (ollama.ts), or the fake one for tests (fake-model.ts). Later: Amazon Bedrock. */
 export interface ChatModel {
   readonly name: string;
-  reply(question: string, passages: Passage[]): Promise<ChatReply>;
+  reply(question: string, passages: Passage[], tone?: Tone): Promise<ChatReply>;
   /** Turns "And on Sunday?" into a question that makes sense without the earlier ones. */
   rewrite(question: string, history: Turn[]): Promise<string>;
 }

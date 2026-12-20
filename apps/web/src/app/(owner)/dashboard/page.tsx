@@ -1,7 +1,9 @@
 import { SignOutButton, UserButton } from '@clerk/nextjs';
 import { auth } from '@clerk/nextjs/server';
+import release from '../../../../../widget/releases/current.json';
 import { Ask } from '../../../components/ask';
 import { Documents } from '../../../components/documents';
+import { Widget } from '../../../components/widget';
 import { loadAccount } from '../../../lib/account';
 
 export default async function DashboardPage() {
@@ -50,6 +52,16 @@ export default async function DashboardPage() {
       )}
       <Documents canUpload={account.approved} />
       {account.approved && <Ask />}
+      {account.approved && (
+        <Widget
+          info={{
+            origin: process.env['WIDGET_ORIGIN'] ?? '',
+            demoOrigin: process.env['DEMO_ORIGIN'] || null,
+            version: release.version,
+            integrity: release.integrity,
+          }}
+        />
+      )}
       <p className="muted">
         {account.model === 'fake'
           ? 'Test mode: answers come from a simple word search, not from AI.'
