@@ -60,7 +60,7 @@ export const NEW: TestQuestion[] = [
   },
   {
     question: 'Can I send a bicycle back without its box?',
-    expect: [['no', 'cannot', "can't", 'not']],
+    expect: [['no', 'cannot', \"can't\", 'not be returned']],
     source: ['Handbook', 2],
   },
   {
