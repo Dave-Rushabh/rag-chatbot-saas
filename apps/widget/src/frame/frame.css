@@ -137,6 +137,34 @@ form {
   border-radius: 8px;
 }
 
+#contact {
+  display: grid;
+}
+
+#contact textarea {
+  width: 100%;
+  font: inherit;
+}
+
+#contact input,
+#contact textarea {
+  padding: 6px 10px;
+  border: 1px solid #8a9790;
+  border-radius: 8px;
+}
+
+.rating {
+  margin-bottom: 10px;
+  padding: 0 10px;
+  border: 1px solid #8a9790;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+#contact button,
 #send {
   padding: 0 16px;
   border: 0;

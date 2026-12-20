@@ -26,6 +26,19 @@ const RULES: Rule[] = [
   // A small model without a graphics card can need more than a minute.
   { method: 'POST', path: /^\/questions$/, headers: json, timeoutMs: 180_000 },
 
+  { method: 'GET', path: /^\/credits$/ },
+  { method: 'POST', path: /^\/payments$/, headers: json, timeoutMs: 20_000, verifyAgain: true },
+  { method: 'POST', path: new RegExp(`^/payments/${ID}/pay-fake$`), verifyAgain: true },
+
+  { method: 'GET', path: /^\/inbox$/ },
+  {
+    method: 'POST',
+    path: new RegExp(`^/inbox/replies/${ID}/answer$`),
+    headers: json,
+    timeoutMs: 60_000,
+  },
+  { method: 'DELETE', path: new RegExp(`^/inbox/(?:replies|messages|answers)/${ID}$`) },
+
   { method: 'GET', path: /^\/widget$/ },
   { method: 'PUT', path: /^\/widget\/bot$/, headers: json },
   { method: 'PUT', path: /^\/widget\/logo$/, headers: ['content-type', 'content-length'] },

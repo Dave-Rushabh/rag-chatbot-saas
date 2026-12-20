@@ -53,6 +53,10 @@ services:
       CLERK_WEBHOOK_SECRET: ${CLERK_WEBHOOK_SECRET:-}
       FILES_DIR: /data/files
       DEV_SITES: ${DEMO_ORIGIN:-}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-fake}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       VISITOR_TOKEN_SECRET: ${VISITOR_TOKEN_SECRET:?run npm run env:init}
       <<: *models
       # The API needs only the public key. Clerk's secret key is given to the website alone.

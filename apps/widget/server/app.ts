@@ -32,7 +32,12 @@ const FRAME_HTML = `<!doctype html>
 <header><img id="logo" alt="" hidden><h1 id="name"></h1><button id="close">Close</button></header>
 <div id="log" role="log"></div>
 <form id="form"><input id="question" aria-label="Your question" maxlength="500" autocomplete="off"><button id="send">Send</button></form>
-<p id="note">Answers are written by AI and can be wrong.</p>
+<form id="contact" hidden>
+<label for="email">Your email address</label><input id="email" type="email" required maxlength="254" autocomplete="email">
+<label for="message">Your message</label><textarea id="message" rows="3" required maxlength="2000"></textarea>
+<button>Send message</button>
+</form>
+<p id="note">Answers are written by AI and can be wrong. Questions are kept for 30 days.</p>
 </section>
 </body>
 </html>`;
@@ -126,10 +131,19 @@ export function createWidgetServer(options: WidgetServerOptions) {
     res.send(Buffer.from(await reply.arrayBuffer()));
   });
 
-  // Passes exactly two kinds of requests to the API, with the visitor's address.
+  // Passes exactly four kinds of requests to the API, with the visitor's address.
   const json = express.raw({ type: 'application/json', limit: '32kb', inflate: false });
   app.post('/api/sessions', json, forward(options.apiUrl, '/visitor/sessions', 10_000));
   app.post('/api/questions', json, forward(options.apiUrl, '/visitor/questions', 180_000));
+  app.post('/api/messages', json, forward(options.apiUrl, '/visitor/messages', 10_000));
+  app.post('/api/replies/:id/rating', json, (req, res, next) => {
+    const id = req.params.id;
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
+      res.status(404).end();
+      return;
+    }
+    forward(options.apiUrl, `/visitor/replies/${id}/rating`, 10_000)(req, res).catch(next);
+  });
 
   app.use((_req, res) => {
     res.status(404).end();

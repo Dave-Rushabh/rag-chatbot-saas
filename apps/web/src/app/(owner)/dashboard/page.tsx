@@ -2,7 +2,9 @@ import { SignOutButton, UserButton } from '@clerk/nextjs';
 import { auth } from '@clerk/nextjs/server';
 import release from '../../../../../widget/releases/current.json';
 import { Ask } from '../../../components/ask';
+import { Credits } from '../../../components/credits';
 import { Documents } from '../../../components/documents';
+import { Inbox } from '../../../components/inbox';
 import { Widget } from '../../../components/widget';
 import { loadAccount } from '../../../lib/account';
 
@@ -50,8 +52,10 @@ export default async function DashboardPage() {
           documents or ask questions.
         </p>
       )}
+      {account.approved && <Credits />}
       <Documents canUpload={account.approved} />
       {account.approved && <Ask />}
+      {account.approved && <Inbox />}
       {account.approved && (
         <Widget
           info={{
