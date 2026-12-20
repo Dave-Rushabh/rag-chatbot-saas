@@ -42,8 +42,8 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run format:check
-      - run: npm run lint
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - name: Widget in a real browser
         run: npm run test:browser
@@ -73,7 +73,7 @@ jobs:
       - name: With placeholder keys every container becomes healthy
         env:
           # Correct shape, but they belong to no real Clerk application.
-          CLERK_SECRET_KEY: sk_test_placeholder
+          CLERK_SECRET_KEY: sk_test_ci
         run: |
           key="pk_test_$(printf 'stub.clerk.accounts.dev$' | base64)"
           export NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$key"
@@ -128,5 +128,5 @@ jobs:
         run: npm audit signatures
       - name: Secrets in the Git history
         run: >-
-          docker run --rm --network none -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1
+          docker run --rm --network none -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           git /repo --redact --verbose

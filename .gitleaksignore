@@ -1,0 +1,7 @@
+# Reviewed findings: made-up values in old commits, never real secrets. Each line matches one
+# exact commit, file and line, so the scan still reports anything new.
+
+# The placeholder Clerk key that CI used to start the containers.
+c59b7b24db7b3befdf75b2073dac555aef81f1b4:.github/workflows/ci.yml:stripe-access-token:76
+# The sample public widget key in the browser test.
+650719f21ecf3a01678dcddeac05deed26ac2f15:apps/widget/test/browser.test.ts:generic-api-key:61

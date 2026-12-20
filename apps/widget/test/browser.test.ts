@@ -58,7 +58,7 @@ beforeAll(async () => {
     scriptOrigin: ourOrigin,
     version,
     integrity: release.integrity,
-    botKey: 'pub_0123456789abcdef',
+    botKey: `pub_${'a'.repeat(16)}`,
   });
 
   customer = createServer((_req, res) => {
