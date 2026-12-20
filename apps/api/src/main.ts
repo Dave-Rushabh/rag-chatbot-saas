@@ -13,7 +13,8 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { createRemoteJWKSet } from 'jose';
 import { createApp } from './app.js';
-import { apiEnv } from './env.js';
+import { apiEnv, paymentEnv } from './env.js';
+import { FakePayments, RazorpayPayments } from './payments.js';
 import { createRateLimiter } from './rate-limit.js';
 
 const log = createLogger('api');
@@ -34,6 +35,22 @@ function start() {
     log.error({ err: error }, 'queue error');
   });
 
+  const pay = readEnv(paymentEnv, {
+    ...process.env,
+    PAYMENT_PROVIDER: process.env['PAYMENT_PROVIDER'] || 'fake',
+  });
+  const payments =
+    pay.PAYMENT_PROVIDER === 'fake'
+      ? new FakePayments()
+      : new RazorpayPayments(
+          {
+            id: pay.RAZORPAY_KEY_ID,
+            secret: pay.RAZORPAY_KEY_SECRET,
+            webhookSecret: pay.RAZORPAY_WEBHOOK_SECRET,
+          },
+          `${env.APP_ORIGIN}/dashboard`,
+        );
+
   const { model, embedder } = createModels(env);
   if (env.APPROVED_EMAILS.length === 0) {
     log.warn('APPROVED_EMAILS is empty, so nobody can upload documents or ask questions');
@@ -49,6 +66,7 @@ function start() {
     log,
     clerkWebhookSecret: env.CLERK_WEBHOOK_SECRET,
     devSites: env.DEV_SITES,
+    payments,
     tokenSecret: new TextEncoder().encode(env.VISITOR_TOKEN_SECRET),
     queue: {
       add: async (job) => {

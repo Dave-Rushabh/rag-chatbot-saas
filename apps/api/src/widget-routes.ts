@@ -5,9 +5,13 @@ import { z } from 'zod';
 import { answerInChat, type AnswerServices } from './answer.js';
 import { requireApproval, requireRecentSecondFactor, sessionOf } from './auth.js';
 import { ApiError } from './errors.js';
+import { chargeForReply } from './credits.js';
+import { leaveMessage, rateReply } from './inbox.js';
 import { questionBody } from './questions.js';
+import { idOf } from './request.js';
 import type { RateLimiter } from './rate-limit.js';
 import {
+  countMessage,
   countQuestion,
   findBot,
   readVisitor,
@@ -28,12 +32,6 @@ import {
 } from './widget-settings.js';
 
 const json = express.json({ limit: '8kb' });
-
-function idOf(req: Request): string {
-  const id = z.uuid().safeParse(req.params['id']);
-  if (!id.success) throw new ApiError(404, 'not_found');
-  return id.data;
-}
 
 /** For the owner. These routes are added to /v1, so they already need sign-in. */
 export function addOwnerWidgetRoutes(v1: Router, options: SiteServices & { limit: RateLimiter }) {
@@ -148,17 +146,37 @@ export function createVisitorRouter(options: VisitorServices & AnswerServices): 
     const body = questionBody.safeParse(req.body);
     if (!body.success) throw new ApiError(400, 'bad_question');
     await countQuestion(options, visitor, addressOf(req));
-    const { answer, sources } = await answerInChat(options, {
-      ownerId: visitor.ownerId,
-      botId: visitor.botId,
-      tone: visitor.bot.tone,
-      ...body.data,
-    });
+    const { ownerId, botId, sessionId, bot } = visitor;
+    const { question } = body.data;
+    const reply = await chargeForReply(pool, { ownerId, botId, sessionId, question }, () =>
+      answerInChat(options, { ownerId, botId, tone: bot.tone, ...body.data }),
+    );
     // The text of the passage stays private. A visitor sees the document's name and the page.
     res.set('Cache-Control', 'no-store').json({
-      answer,
-      sources: sources.map(({ title, page }) => ({ title, page })),
+      id: reply.replyId,
+      answer: reply.answer,
+      sources: reply.sources.map(({ title, page }) => ({ title, page })),
     });
+  });
+
+  router.post('/visitor/replies/:id/rating', json, async (req, res) => {
+    const visitor = await readVisitor(options, req.get('authorization'));
+    const body = z.strictObject({ helpful: z.boolean() }).safeParse(req.body);
+    if (!body.success) throw new ApiError(400, 'bad_request');
+    await rateReply(pool, visitor, idOf(req), body.data.helpful);
+    res.json({});
+  });
+
+  // Shown when the bot has no credits.
+  router.post('/visitor/messages', json, async (req, res) => {
+    const visitor = await readVisitor(options, req.get('authorization'));
+    const body = z
+      .strictObject({ email: z.email().max(254), message: z.string().trim().min(1).max(2000) })
+      .safeParse(req.body);
+    if (!body.success) throw new ApiError(400, 'bad_message');
+    await countMessage(options, visitor, addressOf(req));
+    await leaveMessage(pool, visitor, body.data);
+    res.json({});
   });
 
   return router;

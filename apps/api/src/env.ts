@@ -32,6 +32,19 @@ const list = z
       .filter(Boolean),
   );
 
+const razorpay = z.object({
+  PAYMENT_PROVIDER: z.literal('razorpay'),
+  RAZORPAY_KEY_ID: z.string().startsWith('rzp_test_', 'must be a test key (rzp_test_...)'),
+  RAZORPAY_KEY_SECRET: z.string().min(1),
+  RAZORPAY_WEBHOOK_SECRET: z.string().min(16),
+});
+
+/** The fake provider needs no keys. Razorpay works with test keys only. */
+export const paymentEnv = z.discriminatedUnion('PAYMENT_PROVIDER', [
+  z.object({ PAYMENT_PROVIDER: z.literal('fake') }),
+  razorpay,
+]);
+
 export const apiEnv = modelEnv.extend({
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),

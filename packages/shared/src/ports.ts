@@ -4,8 +4,10 @@
  */
 
 export interface Passage {
+  /** The document, or the owner's own answer. */
   documentId: string;
   title: string;
+  /** 0 for an answer that the owner wrote. */
   page: number;
   text: string;
 }
@@ -64,14 +66,4 @@ export interface FileStore {
 /** BullMQ on Redis (created in apps/api/src/main.ts). */
 export interface JobQueue<Job> {
   add(job: Job): Promise<void>;
-}
-
-/** Not built yet. Stage 4: a fake provider first, then Razorpay test mode. */
-export interface PaymentProvider {
-  createOrder(input: { ownerId: string; planId: string }): Promise<{ orderId: string }>;
-  /** Must check the signature on the raw body. Returns null when it does not match. */
-  verifyWebhook(
-    rawBody: Uint8Array,
-    signature: string,
-  ): { eventId: string; orderId: string } | null;
 }

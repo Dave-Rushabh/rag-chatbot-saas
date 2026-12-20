@@ -15,6 +15,8 @@ import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { createApp, type AppOptions } from '../../api/src/app.js';
+import { grantFreeCredits } from '../../api/src/credits.js';
+import { FakePayments } from '../../api/src/payments.js';
 import { addDocument } from '../../api/src/documents.js';
 import { addKey, addSite, readWidget, saveBot, verifySite } from '../../api/src/widget-settings.js';
 import { processDocument } from '../../worker/src/process-document.js';
@@ -79,6 +81,7 @@ beforeAll(async () => {
     store: new PgVectorStore(db.pool),
     model: new FakeChatModel(),
     embedder: new FakeEmbedder(),
+    payments: new FakePayments(),
     devSites: [customerOrigin],
     tokenSecret: new Uint8Array(32).fill(7),
   };
@@ -95,6 +98,7 @@ beforeAll(async () => {
   const data = makePdf([[`Delivery to Surat costs 600 rupees. ${ATTACK}`]]);
   await addDocument(options, OWNER, { title: `Prices ${ATTACK}`, data });
   for (const job of jobs) await processDocument(options, job);
+  await withOwner(db.pool, OWNER, grantFreeCredits);
   await addSite(options, OWNER, customerOrigin);
   await addKey(db.pool, OWNER);
   await saveBot(db.pool, OWNER, {

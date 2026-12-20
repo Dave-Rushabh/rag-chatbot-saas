@@ -20,6 +20,7 @@ import { createTestDatabase } from '../../../packages/shared/test/database.js';
 import { makePdf } from '../../../packages/shared/test/pdf.js';
 import { processDocument } from '../../worker/src/process-document.js';
 import { createApp, type AppOptions } from '../src/app.js';
+import { FakePayments } from '../src/payments.js';
 import { createRateLimiter } from '../src/rate-limit.js';
 import { normalizeOrigin } from '../src/widget-settings.js';
 import { createSignInStub } from './sign-in-stub.js';
@@ -58,6 +59,7 @@ beforeAll(async () => {
     store: new PgVectorStore(db.pool),
     model: new FakeChatModel(),
     embedder: new FakeEmbedder(),
+    payments: new FakePayments(),
     devSites: ['http://localhost:3003'],
     tokenSecret: new Uint8Array(32).fill(7),
     checkSite: () => Promise.resolve(proofFound),
@@ -88,6 +90,9 @@ const visit = (path: string, body: object, token?: string, target = app) => {
 /** An owner with one verified website, one key and one document. */
 async function makeShop(text = 'Delivery to Surat costs 600 rupees.') {
   const claims = { sub: `user_${randomUUID()}` };
+  await request(app)
+    .get('/v1/me')
+    .set('Authorization', `Bearer ${await stub.token(claims)}`); // free credits
   await call(claims, 'post', '/sites', { origin: SITE });
   await call(claims, 'post', '/keys');
   const { sites, keys } = await widgetOf(claims);
@@ -121,6 +126,7 @@ test('from a new website to an answer for a visitor', async () => {
   });
   const reply = await visit('questions', { question: 'What does delivery to Surat cost?' }, token);
   expect(reply.body).toEqual({
+    id: expect.any(String) as string,
     answer: 'Delivery to Surat costs 600 rupees.',
     sources: [{ title: 'Untitled document', page: 1 }], // the passage text stays private
   });
@@ -214,7 +220,7 @@ test("a visitor's answers come only from the bot of the key", async () => {
   const second = await makeShop('Parking is free.');
   const token = await tokenFor(second.key);
   const reply = await visit('questions', { question: 'What is the secret discount?' }, token);
-  expect(reply.body).toEqual({ answer: null, sources: [] });
+  expect(reply.body).toMatchObject({ answer: null, sources: [] });
   expect(
     (
       await visit(

@@ -21,7 +21,11 @@ export async function startHeartbeat(options: HeartbeatOptions) {
   const { connection, pool, log, everyMs = 10_000, queueName = 'system' } = options;
   const worker = new Worker(
     queueName,
-    async () => {
+    async (job) => {
+      if (job.name === 'cleanup') {
+        await pool.query('SELECT delete_old_conversations()');
+        return;
+      }
       await pool.query('SELECT 1');
       await connection.set(HEARTBEAT_KEY, new Date().toISOString(), 'PX', everyMs * 3);
     },
@@ -39,6 +43,13 @@ export async function startHeartbeat(options: HeartbeatOptions) {
     'heartbeat',
     { every: everyMs },
     { name: 'heartbeat', opts: { removeOnComplete: true, removeOnFail: 10 } },
+  );
+
+  // Questions and messages of visitors are kept for 30 days.
+  await queue.upsertJobScheduler(
+    'cleanup',
+    { every: 3_600_000 },
+    { name: 'cleanup', opts: { removeOnComplete: true, removeOnFail: 10 } },
   );
 
   return {
