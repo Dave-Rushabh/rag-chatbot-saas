@@ -1,0 +1,19 @@
+{
+  "name": "@rag/worker",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@rag/shared": "0.0.0",
+    "bullmq": "6.9.0",
+    "ioredis": "6.2.0",
+    "zod": "4.6.7"
+  }
+}
