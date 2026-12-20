@@ -1,0 +1,23 @@
+{
+  "name": "@rag/web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "start": "node .next/standalone/apps/web/server.js",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "npm run build && vitest run"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "7.15.3",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
