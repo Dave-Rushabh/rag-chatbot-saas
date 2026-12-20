@@ -73,6 +73,7 @@ const REPLY_FORMAT = {
   required: ['quote', 'passages', 'answer', 'found'],
 };
 const replySchema = z.object({
+  quote: z.string(),
   found: z.boolean(),
   passages: z.array(z.number()),
   answer: z.string(),
@@ -114,6 +115,12 @@ export class OllamaChatModel implements ChatModel {
   }
 }
 
+const lettersOf = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
 /** A reply that is cut off, has the wrong shape or names no real passage means "I don't know". */
 export function readReply(content: string, passages: Passage[]): ChatReply {
   const unknown: ChatReply = { answer: null, sources: [] };
@@ -126,8 +133,11 @@ export function readReply(content: string, passages: Passage[]): ChatReply {
   const parsed = replySchema.safeParse(json);
   if (!parsed.success || !parsed.data.found) return unknown;
   const answer = parsed.data.answer.trim();
-  const sources = [...new Set(parsed.data.passages)].flatMap(
-    (number) => passages[number - 1] ?? [],
-  );
+  // A small model often numbers its passages wrongly, so the passage that really contains the
+  // quote comes first. The numbers are used only when the quote is not an exact copy.
+  const quote = lettersOf(parsed.data.quote);
+  const quoted = passages.find(({ text }) => quote.length >= 8 && lettersOf(text).includes(quote));
+  const numbered = [...new Set(parsed.data.passages)].flatMap((n) => passages[n - 1] ?? []);
+  const sources = quoted ? [quoted] : numbered;
   return answer && sources.length > 0 ? { answer, sources } : unknown;
 }

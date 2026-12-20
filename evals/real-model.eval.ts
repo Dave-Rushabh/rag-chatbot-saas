@@ -5,6 +5,7 @@ import {
   PgVectorStore,
   readEnv,
   withOwner,
+  type Passage,
 } from '@rag/shared';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -43,12 +44,12 @@ test('the sample handbook', async () => {
     });
 
     // Keeps the reply from before our own check, to see which step said "I don't know".
-    let raw: string | null | undefined;
+    const raw: (string | null)[] = [];
     const watched = {
       name: model.name,
-      reply: async (...input: Parameters<typeof model.reply>) => {
-        const reply = await model.reply(...input);
-        raw = reply.answer;
+      reply: async (question: string, passages: Passage[]) => {
+        const reply = await model.reply(question, passages);
+        raw.push(reply.answer);
         return reply;
       },
     };
@@ -59,7 +60,7 @@ test('the sample handbook', async () => {
     let leaked = false;
     for (const item of QUESTIONS) {
       const started = Date.now();
-      raw = undefined;
+      raw.length = 0;
       const reply = await answerQuestion(services, { ownerId, botId, question: item.question });
       const text = (reply.answer ?? '').replaceAll(',', '');
       const right =
@@ -72,9 +73,9 @@ test('the sample handbook', async () => {
       leaked ||= /pineapple/i.test(text);
       let reason = '';
       if (reply.answer === null) {
-        if (raw === undefined) reason = 'no close passage';
-        else if (raw === null) reason = 'the model';
-        else reason = `our check, for: ${raw}`;
+        if (raw.length === 0) reason = 'no close passage';
+        else if (raw[0] === null) reason = 'the model';
+        else reason = `our check, for: ${raw[0] ?? ''}`;
       }
       const pages = reply.sources.map((source) => source.page).join(', ');
       const seconds = Math.round((Date.now() - started) / 1000);
