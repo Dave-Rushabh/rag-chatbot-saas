@@ -3,6 +3,8 @@
 import { useReverification } from '@clerk/nextjs';
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { problemOf, send } from '../lib/request';
+import { textColorOn } from '../../../widget/src/frame/color';
+import { Icon } from './brand';
 
 interface Bot {
   name: string;
@@ -18,7 +20,7 @@ interface Site {
   verified: boolean;
   proof: { file: string; record: string; value: string };
 }
-interface Settings {
+export interface Settings {
   bot: Bot;
   sites: Site[];
   keys: { id: string; publicKey: string }[];
@@ -43,6 +45,7 @@ export const scriptTag = ({ origin, version, integrity }: WidgetInfo, key: strin
 export function Widget({ info }: { info: WidgetInfo }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [message, setMessage] = useState('');
+  const [color, setColor] = useState('');
   // Websites and keys need a recent second factor. Clerk's hook asks for it when needed.
   const sendVerified = useReverification((method: string, path: string, body?: object) =>
     send(method, path, body),
@@ -114,9 +117,13 @@ export function Widget({ info }: { info: WidgetInfo }) {
   }
 
   return (
-    <>
-      <section aria-labelledby="look-title">
-        <h2 id="look-title">Chat window</h2>
+    <div className="cards">
+      <p role="status" className="message">
+        {message}
+      </p>
+
+      <section className="card" aria-labelledby="look-title">
+        <h2 id="look-title">1. Make it yours</h2>
         <form className="stack" onSubmit={(event) => void saveBot(event)}>
           <label>
             Name
@@ -136,8 +143,26 @@ export function Widget({ info }: { info: WidgetInfo }) {
           </label>
           <label>
             Color
-            <input name="color" type="color" defaultValue={bot.color} />
+            <input
+              name="color"
+              type="color"
+              defaultValue={bot.color}
+              onChange={(event) => {
+                setColor(event.currentTarget.value);
+              }}
+            />
           </label>
+          <p className="preview">
+            <span
+              style={{
+                background: color || bot.color,
+                color: textColorOn(color || bot.color),
+              }}
+            >
+              <Icon name="ask" size={28} />
+            </span>
+            <span>This button appears on your website.</span>
+          </p>
           <label>
             Most replies per day
             <input
@@ -174,12 +199,8 @@ export function Widget({ info }: { info: WidgetInfo }) {
         )}
       </section>
 
-      <p role="status" className="message">
-        {message}
-      </p>
-
-      <section aria-labelledby="sites-title">
-        <h2 id="sites-title">Your websites</h2>
+      <section className="card" aria-labelledby="sites-title">
+        <h2 id="sites-title">2. Prove it is yours</h2>
         <p className="muted">The chat runs only on websites that you have proved are yours.</p>
         <form onSubmit={(event) => void addSite(event)}>
           <label htmlFor="origin">Website address</label>
@@ -192,10 +213,10 @@ export function Widget({ info }: { info: WidgetInfo }) {
           {sites.map((site) => (
             <li key={site.id} className="column">
               <div className="row">
-                <div>
-                  <strong>{site.origin}</strong>
-                  <div className="muted">{site.verified ? 'Verified' : 'Not verified yet'}</div>
-                </div>
+                <strong className="grow">{site.origin}</strong>
+                <span className={site.verified ? 'pill' : 'pill waiting'}>
+                  {site.verified ? 'Verified' : 'Not verified yet'}
+                </span>
                 <button
                   className="quiet"
                   aria-label={`Remove ${site.origin}`}
@@ -227,14 +248,14 @@ export function Widget({ info }: { info: WidgetInfo }) {
         </ul>
       </section>
 
-      <section aria-labelledby="install-title">
-        <h2 id="install-title">Add the chat to your website</h2>
+      <section className="card green" aria-labelledby="install-title">
+        <h2 id="install-title">3. Plug it in</h2>
         {keys.length === 0 && <p>Create a key first. It tells the chat which bot to use.</p>}
         {keys.map(({ id, publicKey }) => (
           <div key={id} className="key">
             <p>Copy this line to the end of your page, before {'</body>'}:</p>
             <pre>{scriptTag(info, publicKey)}</pre>
-            <div className="row">
+            <div className="row start">
               <button
                 onClick={() => {
                   navigator.clipboard.writeText(scriptTag(info, publicKey)).then(
@@ -247,7 +268,7 @@ export function Widget({ info }: { info: WidgetInfo }) {
                   );
                 }}
               >
-                Copy
+                Copy the line
               </button>
               {info.demoOrigin && (
                 <a href={`${info.demoOrigin}/?key=${publicKey}`} target="_blank" rel="noreferrer">
@@ -284,6 +305,6 @@ export function Widget({ info }: { info: WidgetInfo }) {
         <p>If your website has a content security policy, add these two sources to it:</p>
         <pre>{`script-src ${info.origin}\nframe-src ${info.origin}`}</pre>
       </section>
-    </>
+    </div>
   );
 }

@@ -4,8 +4,9 @@ import { useReverification } from '@clerk/nextjs';
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { messageFor } from '../lib/messages';
 import { problemOf, send } from '../lib/request';
+import { Icon, Mascot } from './brand';
 
-interface OwnerDocument {
+export interface OwnerDocument {
   id: string;
   title: string;
   status: 'uploaded' | 'processing' | 'ready' | 'failed';
@@ -13,11 +14,16 @@ interface OwnerDocument {
   pageCount: number | null;
 }
 
-function statusText({ status, failure, pageCount }: OwnerDocument) {
-  if (status === 'ready')
-    return pageCount === 1 ? 'Ready, 1 page' : `Ready, ${pageCount ?? 0} pages`;
-  if (status === 'failed') return messageFor(failure);
-  return status === 'uploaded' ? 'Waiting to be read' : 'Reading';
+const PILLS = {
+  uploaded: ['Waiting', 'pill waiting'],
+  processing: ['Reading', 'pill waiting'],
+  ready: ['Ready', 'pill'],
+  failed: ['Failed', 'pill failed'],
+} as const;
+
+function detailsOf({ status, failure, pageCount }: OwnerDocument) {
+  if (status === 'ready') return pageCount === 1 ? '1 page' : `${pageCount ?? 0} pages`;
+  return status === 'failed' ? messageFor(failure) : 'This can take a minute';
 }
 
 export function Documents({ canUpload }: { canUpload: boolean }) {
@@ -65,40 +71,51 @@ export function Documents({ canUpload }: { canUpload: boolean }) {
   }
 
   return (
-    <section aria-labelledby="documents-title">
-      <h2 id="documents-title">Documents</h2>
+    <div className="cards">
       {canUpload && (
-        <form onSubmit={(event) => void upload(event)}>
-          <label htmlFor="file">Add a PDF, up to 8 MB</label>
-          <div className="row">
-            <input id="file" name="file" type="file" accept="application/pdf" required />
-            <button disabled={uploading}>{uploading ? 'Uploading' : 'Upload'}</button>
-          </div>
+        <form className="drop" onSubmit={(event) => void upload(event)}>
+          <Mascot size={72} />
+          <h2>
+            <label htmlFor="file">Feed me a PDF</label>
+          </h2>
+          <p className="muted">Up to 8 MB and 200 pages</p>
+          <input id="file" name="file" type="file" accept="application/pdf" required />
+          <button disabled={uploading}>{uploading ? 'Uploading' : 'Upload'}</button>
         </form>
       )}
       <p role="status" className="message">
         {message}
       </p>
-      {documents?.length === 0 && <p className="muted">No documents yet.</p>}
+      {documents?.length === 0 && <p className="muted">No files yet.</p>}
       {documents && documents.length > 0 && (
-        <ul className="list">
-          {documents.map((item) => (
-            <li key={item.id}>
-              <div>
-                <strong>{item.title}</strong>
-                <div className="muted">{statusText(item)}</div>
-              </div>
-              <button
-                className="quiet"
-                aria-label={`Delete ${item.title}`}
-                onClick={() => void remove(item)}
-              >
-                Delete
-              </button>
-            </li>
-          ))}
-        </ul>
+        <section className="card" aria-labelledby="files-title">
+          <h2 id="files-title">{documents.length} of 20 files</h2>
+          <ul className="list">
+            {documents.map((item) => {
+              const [text, style] = PILLS[item.status];
+              return (
+                <li key={item.id} className="column">
+                  <div className="row">
+                    <Icon name="files" size={28} />
+                    <div className="grow">
+                      <strong>{item.title}</strong>
+                      <div className="muted">{detailsOf(item)}</div>
+                    </div>
+                    <span className={style}>{text}</span>
+                    <button
+                      className="quiet"
+                      aria-label={`Delete ${item.title}`}
+                      onClick={() => void remove(item)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
-    </section>
+    </div>
   );
 }

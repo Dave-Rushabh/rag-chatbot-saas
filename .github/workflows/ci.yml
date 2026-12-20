@@ -45,7 +45,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      - name: Widget in a real browser
+      - name: Widget and dashboard in a real browser
         run: npm run test:browser
 
   images:

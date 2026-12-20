@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import '@fontsource-variable/bricolage-grotesque/wght.css';
+import '@fontsource-variable/figtree/wght.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'RAG chatbot demo',
+  title: 'Plugsy: your website talks back',
   description: 'A portfolio project: a website chatbot that answers from your own documents.',
 };
 
@@ -13,9 +15,7 @@ export const dynamic = 'force-dynamic';
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>
-        <main>{children}</main>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

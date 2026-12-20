@@ -8,7 +8,7 @@ interface Reply {
   question: string;
   answer: string | null;
 }
-interface InboxInfo {
+export interface InboxInfo {
   unanswered: Reply[];
   unhelpful: Reply[];
   messages: { id: string; email: string; message: string }[];
@@ -45,60 +45,49 @@ export function Inbox() {
       answer: typeof text === 'string' ? text : '',
     });
   }
-  const replies = (title: string, empty: string, items: Reply[]) => (
-    <>
-      <h3>{title}</h3>
-      {items.length === 0 && <p className="muted">{empty}</p>}
-      <ul className="list">
-        {items.map((reply) => (
-          <li key={reply.id} className="column">
-            <p>
-              <strong>{reply.question}</strong>
-            </p>
-            {reply.answer && <p>The bot said: {reply.answer}</p>}
-            <form
-              onSubmit={(event) => {
-                answer(event, reply.id);
-              }}
+  const nothing =
+    inbox.blocked.length + inbox.messages.length + inbox.unanswered.length + inbox.unhelpful.length;
+  const replies = (pill: string, items: Reply[]) =>
+    items.map((reply) => (
+      <article key={reply.id} className="card">
+        <span className="pill failed">{pill}</span>
+        <h2>{reply.question}</h2>
+        {reply.answer && <p>Plugsy said: {reply.answer}</p>}
+        <form
+          onSubmit={(event) => {
+            answer(event, reply.id);
+          }}
+        >
+          <label htmlFor={`answer-${reply.id}`}>The right answer</label>
+          <textarea id={`answer-${reply.id}`} name="answer" rows={2} required maxLength={1000} />
+          <div className="row start">
+            <button className="green">Teach Plugsy</button>
+            <button
+              type="button"
+              className="quiet"
+              aria-label={`Close without an answer: ${reply.question}`}
+              onClick={() => void run('DELETE', `replies/${reply.id}`, 'Closed.')}
             >
-              <label htmlFor={`answer-${reply.id}`}>The right answer</label>
-              <textarea
-                id={`answer-${reply.id}`}
-                name="answer"
-                rows={2}
-                required
-                maxLength={1000}
-              />
-              <div className="row">
-                <button>Save answer</button>
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={() => void run('DELETE', `replies/${reply.id}`, 'Closed.')}
-                >
-                  Close without answer
-                </button>
-              </div>
-            </form>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
+              Close
+            </button>
+          </div>
+        </form>
+      </article>
+    ));
 
   return (
-    <section aria-labelledby="inbox-title">
-      <h2 id="inbox-title">Inbox</h2>
-      <p className="muted">Questions and messages are deleted after 30 days.</p>
+    <div className="cards">
       <p role="status" className="message">
         {message}
       </p>
+      {nothing === 0 && <p>Nothing needs you now.</p>}
       {inbox.blocked.length > 0 && (
-        <>
-          <h3>Someone tried your chat on another website</h3>
+        <section className="card" aria-labelledby="blocked-title">
+          <span className="pill failed">Copied tag</span>
+          <h2 id="blocked-title">Someone tried your chat on another website</h2>
           <p>
-            The chat was blocked there and used no credits. If the website is yours, add it under
-            Your websites.
+            The chat was blocked there and used no credits. If the website is yours, add it under{' '}
+            <a href="#website">Website</a>.
           </p>
           <ul className="list">
             {inbox.blocked.map(({ id, origin, tries, lastSeen }) => (
@@ -122,34 +111,31 @@ export function Inbox() {
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
-      {replies('Questions without an answer', 'None.', inbox.unanswered)}
-      {replies('Answers that did not help', 'None.', inbox.unhelpful)}
-
-      <h3>Messages from visitors</h3>
-      {inbox.messages.length === 0 && <p className="muted">None.</p>}
-      <ul className="list">
-        {inbox.messages.map(({ id, email, message: text }) => (
-          <li key={id}>
-            <div>
-              <strong>{email}</strong>
-              <p>{text}</p>
-            </div>
-            <button
-              className="quiet"
-              aria-label={`Delete the message from ${email}`}
-              onClick={() => void run('DELETE', `messages/${id}`, 'Deleted.')}
-            >
-              Delete
-            </button>
-          </li>
-        ))}
-      </ul>
+      {inbox.messages.map(({ id, email, message: text }) => (
+        <article key={id} className="card">
+          <span className="pill">Message</span>
+          <h2>{email}</h2>
+          <p>{text}</p>
+          <button
+            className="quiet"
+            aria-label={`Delete the message from ${email}`}
+            onClick={() => void run('DELETE', `messages/${id}`, 'Deleted.')}
+          >
+            Delete
+          </button>
+        </article>
+      ))}
+      {inbox.unanswered.length + inbox.unhelpful.length > 0 && (
+        <p>When Plugsy is stuck, you answer once. It uses your words next time.</p>
+      )}
+      {replies('No answer', inbox.unanswered)}
+      {replies('Did not help', inbox.unhelpful)}
 
       {inbox.ownAnswers.length > 0 && (
-        <>
-          <h3>Answers you wrote</h3>
+        <section className="card" aria-labelledby="own-title">
+          <h2 id="own-title">Answers you wrote</h2>
           <ul className="list">
             {inbox.ownAnswers.map((own) => (
               <li key={own.id}>
@@ -167,8 +153,9 @@ export function Inbox() {
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
-    </section>
+      <p className="muted">Questions and messages are deleted after 30 days.</p>
+    </div>
   );
 }

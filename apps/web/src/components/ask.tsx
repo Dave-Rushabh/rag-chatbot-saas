@@ -2,6 +2,7 @@
 
 import { useState, type SubmitEvent } from 'react';
 import { problemOf, send } from '../lib/request';
+import { Mascot } from './brand';
 
 interface Reply {
   question: string;
@@ -14,7 +15,7 @@ interface Reply {
 /** The API accepts this many earlier questions. */
 const HISTORY_TURNS = 3;
 
-export function Ask() {
+export function Ask({ note }: { note: string }) {
   const [chat, setChat] = useState<Reply[]>([]);
   const [message, setMessage] = useState('');
   const [asking, setAsking] = useState(false);
@@ -40,9 +41,9 @@ export function Ask() {
   }
 
   return (
-    <section aria-labelledby="ask-title">
-      <header className="row">
-        <h2 id="ask-title">Ask your documents</h2>
+    <section className="cards" aria-label="Chat with your bot">
+      <div className="row">
+        <p className="muted">Test it like a visitor would. Your own questions are free.</p>
         {chat.length > 0 && (
           <button
             className="quiet"
@@ -54,25 +55,30 @@ export function Ask() {
             New chat
           </button>
         )}
-      </header>
+      </div>
       {/* React shows all of this as text, so code inside a document or answer cannot run. */}
-      <div role="log">
+      <div role="log" className="cards">
         {chat.map((reply, index) => (
-          <article className="answer" key={index}>
-            <p className="muted">{reply.question}</p>
+          <article className="chat" key={index}>
+            <p className="bubble mine">{reply.question}</p>
             {reply.searchedFor !== reply.question && (
               <p className="muted">Searched for: {reply.searchedFor}</p>
             )}
-            <p>{reply.answer ?? "I don't know. I could not find this in your documents."}</p>
-            {reply.sources.map((source, position) => (
-              <details key={position}>
-                <summary>
-                  {source.title}
-                  {source.page > 0 && `, page ${source.page}`}
-                </summary>
-                <p>{source.text}</p>
-              </details>
-            ))}
+            <div className="turn">
+              <Mascot size={44} unsure={reply.answer === null} />
+              <div className="bubble">
+                <p>{reply.answer ?? "I don't know. I could not find this in your files."}</p>
+                {reply.sources.map((source, position) => (
+                  <details key={position}>
+                    <summary>
+                      {source.title}
+                      {source.page > 0 && `, page ${source.page}`}
+                    </summary>
+                    <p>{source.text}</p>
+                  </details>
+                ))}
+              </div>
+            </div>
           </article>
         ))}
       </div>
@@ -87,6 +93,7 @@ export function Ask() {
         {asking && <p className="muted">This can take a minute on a small machine.</p>}
         {message && <p className="message">{message}</p>}
       </div>
+      <p className="muted">{note}</p>
     </section>
   );
 }

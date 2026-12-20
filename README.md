@@ -1,4 +1,6 @@
-# RAG chatbot as a service
+# Plugsy
+
+**Plug in. Your website talks back.** A chatbot as a service that answers from your own documents (RAG).
 
 A website owner signs in, uploads documents, and adds a chatbot to their website with one script tag. The bot answers only from those documents, shows the source and page, and says "I don't know" when it is not sure. The owner pays with credits. Website visitors never pay and need no account.
 
@@ -9,7 +11,8 @@ This is a portfolio project. It uses free tools only, is not deployed anywhere a
 **Works today**
 
 - Sign-in with two-factor login (Clerk), and an approved-email list for everything that uses AI
-- A dashboard where the owner uploads PDFs, sees their status, asks questions and deletes them
+- A dashboard with five tabs for phone and laptop: Home, Files, Ask, Inbox and Website
+- PDF files that the owner uploads, checks and deletes
 - Answers from a small open model on the same machine (Ollama), with the source and page
 - "I don't know" when the documents do not contain the answer
 - Follow-up questions such as "And on Sunday?"
@@ -21,7 +24,7 @@ This is a portfolio project. It uses free tools only, is not deployed anywhere a
 - Widget keys that can be replaced and cancelled, limits for visitors, and a demo shop to try it
 - Credits: 100 free ones, one per answer, returned for "I don't know" and for failures. The dashboard shows what is left, expiry dates, use and an estimate
 - Payments: simulated by default. Razorpay is built for **test mode only**, and was tested with a stand-in, never with the real Razorpay service
-- An inbox: open questions, answers that did not help, and messages from visitors. The owner can write the right answer, and the bot uses it next time
+- An inbox: open questions, answers that did not help, messages from visitors, and websites that copied the script tag. The owner can write the right answer, and the bot uses it next time
 - Docker images, GitHub Codespaces and automatic checks on every pull request
 
 **Not built yet**
@@ -42,7 +45,7 @@ You need no software on your laptop. The free 2-core machine is enough.
 2. On GitHub, choose **Code → Codespaces → Create codespace**. The first start takes a few minutes.
 3. In the terminal, run `npm run up`. It builds and starts everything. The first start also downloads two models, about 2.3 GB.
 4. Open the **Ports** tab and open port 3000. Keep the port private.
-5. Upload `samples/blue-lantern-handbook.pdf` and ask: _How much is delivery inside Ahmedabad?_
+5. Under **Files**, upload `samples/blue-lantern-handbook.pdf`. Then open **Ask** and try: _How much is delivery inside Ahmedabad?_
 
 | Command             | What it does                      |
 | ------------------- | --------------------------------- |
@@ -60,8 +63,8 @@ Stop the codespace when you finish, because it uses your free hours while it run
 
 The demo shop is an invented customer website on port 3003. The widget runs on port 3002.
 
-1. In the dashboard, under **Your websites**, add the demo shop: `http://localhost:3003`, or in a codespace the address of port 3003 from the **Ports** tab. Choose **Check now**. This one address needs no proof.
-2. Under **Add the chat to your website**, create a key and choose **Open the demo shop with this key**.
+1. In the dashboard, open **Website**. Under **Prove it is yours**, add the demo shop: `http://localhost:3003`, or in a codespace the address of port 3003 from the **Ports** tab. Choose **Check now**. This one address needs no proof.
+2. Under **Plug it in**, create a key and choose **Open the demo shop with this key**.
 
 In a codespace, the script on port 3002 cannot load while that port is private, because the demo shop is another website and has no GitHub login for it. Set port 3002 to **Public** for the test and back to **Private** afterwards. While it is public, anyone with the address and a key can ask the bot questions, up to the daily limit.
 
@@ -504,6 +507,9 @@ erDiagram
 - **The tone is a choice from a list.** Free text would let an owner write new rules for the model.
 - **One small database function for visitors.** A visitor has no owner yet, and row-level security hides every key. `find_widget` turns one exact, active key into two ids and shows nothing else.
 - **A small migration runner** instead of a library: about 60 lines that are easy to explain.
+
+- **The dashboard shows one tab at a time.** Each tab loads its data when it opens, so it is always fresh. The tab is part of the address, so links and the back button work.
+- **Fonts come from our own server.** No visitor's address goes to a font service, and the security policy stays strict.
 
 ## Security summary
 
