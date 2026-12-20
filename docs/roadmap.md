@@ -1,6 +1,6 @@
 # Roadmap
 
-Stages 0 to 3 are built. The stages below them do not exist yet.
+Stages 0 to 4 are built. The stages below them do not exist yet.
 
 ## Done: stage 0, the setup
 
@@ -18,14 +18,11 @@ Every route has a test in which one owner tries to reach another owner's data. T
 
 Left for later: checking a verified website again after some months, and more than one bot per owner.
 
-## Stage 4: credits, dashboard, payments
+## Done: stage 4, credits, dashboard, payments
 
-- Reserve, spend and refund credits, using the batch that expires first
-- Dashboard: balance, expiry dates, usage, unanswered questions, thumbs-down replies
-- Fake payments first, then Razorpay test mode
-- The owner verifies again before buying credits
+The goal was that a repeated payment message adds credits only once. Tests cover it for both providers. Razorpay itself was not used, because it needs your own test keys.
 
-Done when: a repeated payment message adds credits only once.
+Left for later: warnings by email, tax invoices and refunds of money.
 
 ## Stage 5: load test, video and final README
 
