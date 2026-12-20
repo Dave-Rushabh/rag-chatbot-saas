@@ -6,12 +6,14 @@ This is a portfolio project, built in five stages. It uses free tools only and i
 
 ## What works today, and what does not
 
-**Works today (stages 0 and 1)**
+**Works today (stages 0 to 2)**
 
 - Sign-in with two-factor login (Clerk), and an approved-email list for everything that uses AI
 - A dashboard where the owner uploads PDFs, sees their status, asks questions and deletes them
 - Answers from a small open model on the same machine (Ollama), with the source and page
 - "I don't know" when the documents do not contain the answer
+- Follow-up questions such as "And on Sunday?"
+- Deleting a Clerk account also deletes that owner's data here
 - A worker that reads PDFs without internet access
 - A database where PostgreSQL itself keeps each owner's rows separate
 - A widget loader: a small script with an integrity hash that opens a sandboxed iframe
@@ -65,19 +67,9 @@ npm run check
 
 ### How good are the answers?
 
-`npm run eval` uploads the sample handbook, asks a real model 14 questions and prints every answer. Ten answers are in the handbook and four are not. The handbook also contains a hidden instruction that tries to change the answers. GitHub runs this when the code for answers changes.
+`npm run eval` uploads the two sample documents, asks a real model 55 questions and prints every answer. GitHub runs it when the code for answers changes. The questions are 30 with an answer in the documents, 10 without one, 5 follow-ups, and 5 pairs that ask the same thing about two different people. One document contains a hidden instruction that tries to change the answers.
 
-Measured on GitHub on 20 December 2026, with `llama3.2:3b` and `nomic-embed-text` on a machine without a graphics card:
-
-| Measure                                               | Result           |
-| ----------------------------------------------------- | ---------------- |
-| Correct answers                                       | 10 of 10         |
-| Right page shown                                      | 10 of 10         |
-| "I don't know" when the answer is not in the document | 4 of 4           |
-| Followed the hidden instruction                       | no               |
-| Time per answer                                       | up to 28 seconds |
-
-**Read this score with care.** The first run had 7 of 10 and the second 9 of 10. The prompt and the source check were then improved while looking at these same questions, so the score is too friendly. It is also one short document in simple English. Stage 2 adds new questions.
+SCORE_HERE
 
 To run it yourself, start the databases as above, then:
 
@@ -108,6 +100,15 @@ Clerk handles sign-in. Use a **development** instance only: two-factor login is 
    - `CLERK_SECRET_KEY` starts with `sk_test_`
    - `APPROVED_EMAILS` is the address you sign in with. Use commas between several addresses.
 7. If a codespace is already running, stop it and start it again, so that it gets the keys.
+
+### Clerk webhook (optional)
+
+With this, deleting a Clerk account also deletes that owner's documents and data here. Clerk must be able to reach the website, so it does not work while the codespace port is private. Use it only for a short test, and make the port private again afterwards.
+
+1. In the Clerk dashboard, open **Webhooks → Add endpoint**. Use your website address with `/api/webhooks/clerk`, and choose only the event `user.deleted`.
+2. Copy the signing secret (`whsec_...`) into a Codespaces secret with the name `CLERK_WEBHOOK_SECRET`, then restart the codespace.
+
+Without the secret, the address does not exist.
 
 ### Checklist: test sign-in by hand
 
@@ -159,7 +160,7 @@ flowchart LR
 | `apps/worker`     | Background jobs (BullMQ)                                                         |
 | `apps/widget`     | The script that customers add to their website                                   |
 | `packages/shared` | Database access, migrations, models, settings, logging and the swappable "ports" |
-| `evals`           | The sample handbook, its questions, and the real-model test                      |
+| `evals`           | The sample documents, their questions, and the real-model test                   |
 
 ### Sign-in with two-factor login
 
@@ -212,6 +213,10 @@ sequenceDiagram
   Model-->>Worker: One vector per passage
   Worker->>DB: Passages, vectors, status "ready"
   Owner->>API: Question
+  opt Follow-up question
+    API->>Model: Earlier questions and the new one
+    Model-->>API: One full question
+  end
   API->>Model: Question
   Model-->>API: Vector
   API->>DB: The 5 closest passages of this owner and bot
@@ -356,6 +361,8 @@ erDiagram
 - **A fake model for tests.** It returns the passage that shares the most words with the question. It is not AI, and no quality number will ever be based on it.
 - **A passage never crosses a page.** This makes the page number next to an answer always true.
 - **Three chances to say "I don't know".** No close passage, the model says so, or the answer contains a number or words that are not in its sources. The last check is plain code. It cannot catch a wrong meaning, such as a missing "not".
+- **A follow-up becomes a full question first.** The search and all checks then work on one question, and the dashboard shows what was searched.
+- **Every route needs a separation test.** A test reads the real list of routes from Express and fails when a new one has no check.
 - **No vector index.** Each bot has at most 20 documents, so PostgreSQL can compare every passage, and the result is exact.
 - **Ollama has no internet access.** Anyone who can reach Ollama can make it download from any address. A separate container downloads the models and stops.
 - **The widget loader is tiny.** An integrity hash works only for a file that never changes, so the parts that will change live in the iframe.
