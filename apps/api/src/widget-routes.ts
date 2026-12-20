@@ -15,6 +15,7 @@ import {
   countQuestion,
   findBot,
   readVisitor,
+  reportBlockedSite,
   startSession,
   type VisitorServices,
 } from './visitor.js';
@@ -121,6 +122,17 @@ export function createVisitorRouter(options: VisitorServices & AnswerServices): 
   router.get('/visitor/sites', async (req, res) => {
     const bot = await findBot(pool, keyOf(req));
     res.set('Cache-Control', 'no-store').json({ sites: bot?.sites ?? [] });
+  });
+
+  // The widget server sends this after it refused to show the chat on another website.
+  router.post('/visitor/blocked', json, async (req, res) => {
+    const body = z
+      .strictObject({ key: z.string().max(100), site: z.string().max(300) })
+      .safeParse(req.body);
+    if (!body.success) throw new ApiError(400, 'bad_request');
+    const { key, site } = body.data;
+    await reportBlockedSite(options, { publicKey: key, site, address: addressOf(req) });
+    res.status(204).end();
   });
 
   router.get('/visitor/logo', async (req, res) => {

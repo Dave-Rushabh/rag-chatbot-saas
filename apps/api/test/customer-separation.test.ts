@@ -75,6 +75,11 @@ beforeAll(async () => {
       'INSERT INTO contact_messages (owner_id, bot_id, email, message) VALUES ($1, $2, $3, $3)',
       [owner.id, bot, 'visitor@example.com'],
     );
+    await client.query('INSERT INTO blocked_sites (owner_id, bot_id, origin) VALUES ($1, $2, $3)', [
+      owner.id,
+      bot,
+      'https://copy.example',
+    ]);
     await client.query(
       `INSERT INTO owner_answers (owner_id, bot_id, question, answer, embedding_model, embedding)
        VALUES ($1, $2, 'Who is Asha?', 'The secret owner', 'fake', $3)`,
@@ -214,6 +219,7 @@ interface Inbox {
   unanswered: { id: string }[];
   messages: { id: string }[];
   ownAnswers: { id: string }[];
+  blocked: { id: string }[];
 }
 const inboxOf = async (claims: JWTPayload) => (await as(claims, 'get', '/v1/inbox')).body as Inbox;
 const inboxStays = async (path: (inbox: Inbox) => string, method: 'post' | 'delete' = 'delete') => {
@@ -248,7 +254,14 @@ Object.assign(CHECKS, {
     expect(asha.unanswered).toHaveLength(1);
     expect(asha.messages).toHaveLength(1);
     expect(asha.ownAnswers).toHaveLength(1);
-    expect(ravi).toEqual({ unanswered: [], unhelpful: [], messages: [], ownAnswers: [] });
+    expect(asha.blocked).toHaveLength(1);
+    expect(ravi).toEqual({
+      unanswered: [],
+      unhelpful: [],
+      messages: [],
+      ownAnswers: [],
+      blocked: [],
+    });
   },
   'POST /v1/inbox/replies/:id/answer': () =>
     inboxStays(({ unanswered }) => `replies/${unanswered[0]?.id ?? ''}/answer`, 'post'),
@@ -256,6 +269,8 @@ Object.assign(CHECKS, {
     inboxStays(({ unanswered }) => `replies/${unanswered[0]?.id ?? ''}`),
   'DELETE /v1/inbox/messages/:id': () =>
     inboxStays(({ messages }) => `messages/${messages[0]?.id ?? ''}`),
+  'DELETE /v1/inbox/blocked/:id': () =>
+    inboxStays(({ blocked }) => `blocked/${blocked[0]?.id ?? ''}`),
   'DELETE /v1/inbox/answers/:id': () =>
     inboxStays(({ ownAnswers }) => `answers/${ownAnswers[0]?.id ?? ''}`),
 });
@@ -283,6 +298,7 @@ test('every route is known: public, signed by Clerk, for visitors, or checked be
     // Visitors have their own separation tests in widget.test.ts.
     'GET /visitor/sites',
     'GET /visitor/logo',
+    'POST /visitor/blocked',
     'POST /visitor/sessions',
     'POST /visitor/questions',
     'POST /visitor/messages',

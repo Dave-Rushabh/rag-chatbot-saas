@@ -18,6 +18,7 @@ const ravi = { clerkId: 'user_ravi', id: '', botId: '' };
 const CUSTOMER_TABLES = [
   'allowed_sites',
   'audit_log',
+  'blocked_sites',
   'bots',
   'contact_messages',
   'credit_batches',
@@ -90,6 +91,10 @@ beforeAll(async () => {
         `INSERT INTO owner_answers (owner_id, bot_id, question, answer, embedding_model, embedding)
          VALUES ($1, $2, 'Question?', $3, 'other', $4)`,
         [...ids, person.clerkId, toVector(VECTOR)],
+      );
+      await client.query(
+        "INSERT INTO blocked_sites (owner_id, bot_id, origin) VALUES ($1, $2, 'https://copy.example')",
+        ids,
       );
       await client.query("SELECT * FROM start_payment('starter', 'fake')");
     });

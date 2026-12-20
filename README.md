@@ -349,7 +349,7 @@ sequenceDiagram
     Browser->>Widget: Get the chat window for this key
     Widget->>API: Which websites are verified for this key?
     API-->>Widget: List
-    Note over Widget: Refuses if the browser names a website that is not in the list
+    Note over Widget: Another website gets nothing, and the owner sees it in the inbox
     Widget-->>Browser: Chat window, with the list as "frame-ancestors"
     Note over Browser: Shows the chat only if every page around it is in the list
     Browser->>Widget: Start a session (key and website)
@@ -395,9 +395,17 @@ erDiagram
   bots ||--o{ replies : gave
   bots ||--o{ owner_answers : "also uses"
   bots ||--o{ contact_messages : received
+  bots ||--o{ blocked_sites : "was copied to"
   owners {
     uuid id PK
     text clerk_user_id UK
+  }
+  blocked_sites {
+    uuid owner_id FK
+    uuid bot_id FK
+    text origin
+    int tries
+    timestamptz last_seen
   }
   bots {
     uuid id PK

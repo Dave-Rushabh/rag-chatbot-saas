@@ -37,7 +37,7 @@ const RULES: Rule[] = [
     headers: json,
     timeoutMs: 60_000,
   },
-  { method: 'DELETE', path: new RegExp(`^/inbox/(?:replies|messages|answers)/${ID}$`) },
+  { method: 'DELETE', path: new RegExp(`^/inbox/(?:replies|messages|answers|blocked)/${ID}$`) },
 
   { method: 'GET', path: /^\/widget$/ },
   { method: 'PUT', path: /^\/widget\/bot$/, headers: json },

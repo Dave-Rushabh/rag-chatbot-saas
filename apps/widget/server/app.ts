@@ -102,6 +102,9 @@ export function createWidgetServer(options: WidgetServerOptions) {
     const around = req.get('referer') ?? '';
     const isOurs = URL.canParse(around) && sites.includes(new URL(around).origin);
     if (!isOurs || req.get('sec-fetch-dest') !== 'iframe') {
+      if (!isOurs && URL.canParse(around) && req.get('sec-fetch-dest') === 'iframe') {
+        report(options.apiUrl, { key: bot, site: new URL(around).origin }, req);
+      }
       res.status(403).type('text/plain').send('The chat is not available.');
       return;
     }
@@ -172,6 +175,21 @@ async function sitesOf(apiUrl: string, key: string): Promise<string[]> {
   return sites.filter((site) => /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/.test(site));
 }
 
+/** Tells the owner about a copied script tag. The visitor does not wait for it. */
+function report(apiUrl: string, body: object, req: Request): void {
+  fetch(new URL('/visitor/blocked', apiUrl), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-visitor-address': addressOf(req) },
+    body: JSON.stringify(body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(5_000),
+  }).catch(() => {
+    console.error('a blocked website could not be reported');
+  });
+}
+
+const addressOf = (req: Request) => req.ip?.replace(/^::ffff:/, '') ?? '';
+
 const forward =
   (apiUrl: string, target: string, timeoutMs: number) =>
   async (req: Request, res: Response): Promise<void> => {
@@ -184,7 +202,7 @@ const forward =
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'x-visitor-address': req.ip?.replace(/^::ffff:/, '') ?? '',
+        'x-visitor-address': addressOf(req),
         authorization: req.get('authorization') ?? '',
       },
       body: new Uint8Array(req.body),

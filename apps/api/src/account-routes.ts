@@ -3,7 +3,14 @@ import { z } from 'zod';
 import { requireApproval, requireRecentSecondFactor, sessionOf } from './auth.js';
 import { readCredits } from './credits.js';
 import { ApiError } from './errors.js';
-import { answerReply, closeReply, deleteMessage, deleteOwnAnswer, readInbox } from './inbox.js';
+import {
+  answerReply,
+  closeReply,
+  deleteBlockedSite,
+  deleteMessage,
+  deleteOwnAnswer,
+  readInbox,
+} from './inbox.js';
 import { payWithFake, startPayment, type PaymentServices } from './payments.js';
 import type { RateLimiter } from './rate-limit.js';
 import { idOf } from './request.js';
@@ -54,6 +61,7 @@ export function addAccountRoutes(
     ['/inbox/replies/:id', closeReply],
     ['/inbox/messages/:id', deleteMessage],
     ['/inbox/answers/:id', deleteOwnAnswer],
+    ['/inbox/blocked/:id', deleteBlockedSite],
   ] as const) {
     v1.delete(path, async (req, res) => {
       await action(pool, sessionOf(res).clerkUserId, idOf(req));

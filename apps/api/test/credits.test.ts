@@ -410,7 +410,12 @@ test('questions and messages are deleted after 30 days', async () => {
   await admin.query(
     "UPDATE replies SET created_at = now() - interval '31 days' WHERE question = 'An old question?'",
   );
+  await admin.query(
+    `INSERT INTO blocked_sites (owner_id, bot_id, origin, last_seen)
+     SELECT owner_id, id, 'https://old.example', now() - interval '31 days' FROM bots`,
+  );
   await db.pool.query('SELECT delete_old_conversations()');
+  expect((await admin.query('SELECT FROM blocked_sites')).rowCount).toBe(0);
   expect((await inboxOf(shop.claims)).unanswered).toMatchObject([{ question: 'A new question?' }]);
 });
 

@@ -155,6 +155,46 @@ export async function readVisitor(
   return { ownerId: bot.ownerId, botId: bot.botId, sessionId: sub, publicKey: key, site, bot };
 }
 
+const ORIGIN = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/;
+
+/**
+ * Remembers a website that tried to show a bot without being on its list, so that the owner can
+ * see where the script tag was copied to. The browser names the website, so a program can invent
+ * one. That is why the number of reports and of websites is limited.
+ */
+export async function reportBlockedSite(
+  { pool, limit, tokenSecret }: VisitorServices,
+  input: { publicKey: string; site: string; address: string },
+): Promise<void> {
+  const { site } = input;
+  if (!ORIGIN.test(site) || site.length > 260) return;
+  const max = LIMITS.visitor.blockedReportsPerAddressPerHour;
+  await requireRoom(limit, `blocked:${addressKey(input.address, tokenSecret)}`, max, 3600);
+  const bot = await findBot(pool, input.publicKey);
+  if (!bot) return;
+  await withOwnerId(pool, bot.ownerId, async (client) => {
+    // The owner's own websites are left out, also those that still wait for their proof.
+    // The same website without https is not a copy either.
+    const own = await client.query(
+      'SELECT FROM allowed_sites WHERE bot_id = $1 AND origin = ANY($2)',
+      [bot.botId, [site, site.replace('http:', 'https:')]],
+    );
+    if (own.rowCount) return;
+    const again = await client.query(
+      `UPDATE blocked_sites SET tries = least(tries, 999999) + 1, last_seen = now()
+       WHERE bot_id = $1 AND origin = $2`,
+      [bot.botId, site],
+    );
+    if (again.rowCount) return;
+    await client.query(
+      `INSERT INTO blocked_sites (owner_id, bot_id, origin)
+       SELECT $1, $2, $3 WHERE (SELECT count(*) FROM blocked_sites) < $4
+       ON CONFLICT (bot_id, origin) DO NOTHING`,
+      [bot.ownerId, bot.botId, site, LIMITS.blockedSitesPerOwner],
+    );
+  });
+}
+
 /** Small limits first, so that one visitor cannot use up the limit of the whole bot. */
 export async function countQuestion(
   { limit, tokenSecret }: VisitorServices,

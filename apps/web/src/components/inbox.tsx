@@ -13,6 +13,7 @@ interface InboxInfo {
   unhelpful: Reply[];
   messages: { id: string; email: string; message: string }[];
   ownAnswers: { id: string; question: string; answer: string }[];
+  blocked: { id: string; origin: string; tries: number; lastSeen: string }[];
 }
 
 /** Everything here was written by strangers. React shows it as text only. */
@@ -92,6 +93,37 @@ export function Inbox() {
       <p role="status" className="message">
         {message}
       </p>
+      {inbox.blocked.length > 0 && (
+        <>
+          <h3>Someone tried your chat on another website</h3>
+          <p>
+            The chat was blocked there and used no credits. If the website is yours, add it under
+            Your websites.
+          </p>
+          <ul className="list">
+            {inbox.blocked.map(({ id, origin, tries, lastSeen }) => (
+              <li key={id}>
+                <div>
+                  <strong>{origin}</strong>
+                  <p className="muted">
+                    {tries === 1 ? 'Blocked once' : `Blocked ${tries} times`}, last on{' '}
+                    {new Date(lastSeen).toLocaleString()}
+                  </p>
+                </div>
+                <button
+                  className="quiet"
+                  aria-label={`Hide ${origin}`}
+                  onClick={() =>
+                    void run('DELETE', `blocked/${id}`, 'Hidden. It comes back if it tries again.')
+                  }
+                >
+                  Hide
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {replies('Questions without an answer', 'None.', inbox.unanswered)}
       {replies('Answers that did not help', 'None.', inbox.unhelpful)}
 
