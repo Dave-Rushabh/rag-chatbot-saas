@@ -7,7 +7,7 @@
     "build": "tsc -p server && node scripts/build-frame.mjs",
     "start": "node dist/server/main.js",
     "release": "node scripts/make-release.mjs",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p server",
+    "typecheck": "tsc -p server && tsc --noEmit",
     "test": "npm run build && vitest run --exclude test/browser.test.ts",
     "test:browser": "npm run build && vitest run test/browser.test.ts"
   },
