@@ -30,7 +30,8 @@ The result is in [load-test.md](load-test.md), and the script for the video is i
 
 ## Possible later work
 
-- **A better model.** The search finds the right passage, but the small model makes mistakes. Try a larger one first, and compare the scores.
+- **A better model.** `gemma3:4b` already replaced `llama3.2:3b`. It says "no" too often when the documents say nothing. Compare a larger one.
 - **Before real customers:** a paid Clerk plan, hosting, live payments with tax invoices, an independent security review, and backups.
+- **Native speakers** should read the translated chat texts, and documents in Arabic need an embedding model for many languages.
 - **Amazon Bedrock adapter**, tested only with mocks and described that way.
 - **S3 and SQS adapters, tested with LocalStack.** They would fit behind `FileStore` and `JobQueue`. Current LocalStack versions need an account and a token, so this would stay optional and outside the automatic checks.

@@ -1,10 +1,14 @@
 name: Real model
 
 # Asks a real model the questions in evals/questions.ts and shows the score, good or bad.
-# It downloads about 2.3 GB and is slow, so it runs only when the code for answers changes,
+# It downloads about 3.6 GB and is slow, so it runs only when the code for answers changes,
 # or by hand. The score is in the summary of the run.
 on:
   workflow_dispatch:
+    inputs:
+      model:
+        description: Another Ollama model, to compare
+        default: gemma3:4b
   pull_request:
     paths:
       - evals/**
@@ -12,6 +16,7 @@ on:
       - packages/shared/src/ollama.ts
       - packages/shared/src/vector-store.ts
       - apps/api/src/answer.ts
+      - apps/api/src/same-facts.ts
       - apps/worker/src/split.ts
       - compose.yaml
       - .github/workflows/real-model.yml
@@ -27,7 +32,7 @@ jobs:
   questions:
     name: Sample documents
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 100
     services:
       postgres:
         image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
@@ -39,6 +44,7 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
       OLLAMA_URL: http://127.0.0.1:11434
+      CHAT_MODEL: ${{ inputs.model || 'gemma3:4b' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

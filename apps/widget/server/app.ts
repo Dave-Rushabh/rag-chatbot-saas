@@ -16,7 +16,7 @@ export interface WidgetServerOptions {
 
 const path = (name: string) => fileURLToPath(new URL(`../../${name}`, import.meta.url));
 const FRAME_HTML = `<!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -29,13 +29,13 @@ const FRAME_HTML = `<!doctype html>
 <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16v12H10l-5 5v-5H4z"/></svg>
 </button>
 <section id="panel" aria-labelledby="name" hidden>
-<header><img id="logo" alt="" hidden><h1 id="name"></h1><button id="close">Close</button></header>
+<header><img id="logo" alt="" hidden><h1 id="name" dir="auto"></h1><select id="language" aria-label="Language" hidden></select><button id="close">Close</button></header>
 <div id="log" role="log"></div>
-<form id="form"><input id="question" aria-label="Your question" maxlength="500" autocomplete="off"><button id="send">Send</button></form>
+<form id="form"><input id="question" aria-label="Your question" maxlength="500" autocomplete="off" dir="auto"><button id="send">Send</button></form>
 <form id="contact" hidden>
-<label for="email">Your email address</label><input id="email" type="email" required maxlength="254" autocomplete="email">
-<label for="message">Your message</label><textarea id="message" rows="3" required maxlength="2000"></textarea>
-<button>Send message</button>
+<label for="email" id="email-label">Your email address</label><input id="email" type="email" required maxlength="254" autocomplete="email" dir="ltr">
+<label for="message" id="message-label">Your message</label><textarea id="message" rows="3" required maxlength="2000" dir="auto"></textarea>
+<button id="send-message">Send message</button>
 </form>
 <p id="note">Answers are written by AI and can be wrong. Questions are kept for 30 days.</p>
 </section>

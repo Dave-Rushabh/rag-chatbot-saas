@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Language } from './languages.js';
 import type { ChatModel, ChatReply, Embedder, Passage, Turn } from './ports.js';
 
 const COMMON = new Set(
@@ -35,6 +36,12 @@ export class FakeChatModel implements ChatModel {
 
   rewrite(question: string, history: Turn[]): Promise<string> {
     return Promise.resolve([history.at(-1)?.question, question].join(' ').trim());
+  }
+
+  /** Only marks the text: "[ar] Hello" stands for Hello in Arabic. */
+  translate(text: string, _from: Language, to: Language): Promise<string | null> {
+    const plain = text.replace(/^\[[a-z]{2}\] /, '');
+    return Promise.resolve(to === 'en' ? plain : `[${to}] ${plain}`);
   }
 }
 

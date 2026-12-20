@@ -22,6 +22,7 @@ This is a portfolio project. It uses free tools only, is not deployed anywhere a
 - A chat window for other websites, added with one script tag. It has the owner's name, logo, color, first message and tone
 - Website verification: the chat runs only on websites that the owner has proved to control
 - Widget keys that can be replaced and cancelled, limits for visitors, and a demo shop to try it
+- Eight more languages for the chat, which the owner switches on: Arabic (right to left), Spanish, French, German, Italian, Portuguese, Hindi and Russian
 - Credits: 100 free ones, one per answer, returned for "I don't know" and for failures. The dashboard shows what is left, expiry dates, use and an estimate
 - Payments: simulated by default. Razorpay is built for **test mode only**, and was tested with a stand-in, never with the real Razorpay service
 - An inbox: open questions, answers that did not help, messages from visitors, and websites that copied the script tag. The owner can write the right answer, and the bot uses it next time
@@ -31,6 +32,7 @@ This is a portfolio project. It uses free tools only, is not deployed anywhere a
 
 - Emails. Warnings about credits are shown in the dashboard only
 - Tax invoices and refunds of money
+- Documents in other languages. The files should be in English, because the search works best in English
 - Scanned PDFs, more than one bot per owner, and a new version of an existing document (delete it and upload again)
 
 What was built in which order, and what could come next, is in [docs/roadmap.md](docs/roadmap.md).
@@ -43,7 +45,7 @@ You need no software on your laptop. The free 2-core machine is enough.
 
 1. Do the steps in [Set up Clerk](#set-up-clerk) first. Without the keys, the website and API refuse to start.
 2. On GitHub, choose **Code → Codespaces → Create codespace**. The first start takes a few minutes.
-3. In the terminal, run `npm run up`. It builds and starts everything. The first start also downloads two models, about 2.3 GB.
+3. In the terminal, run `npm run up`. It builds and starts everything. The first start also downloads two models, about 3.6 GB.
 4. Open the **Ports** tab and open port 3000. Keep the port private.
 5. Under **Files**, upload `samples/blue-lantern-handbook.pdf`. Then open **Ask** and try: _How much is delivery inside Ahmedabad?_
 
@@ -84,31 +86,35 @@ npm run check
 
 ### How good are the answers?
 
-`npm run eval` uploads the two sample documents, asks a real model 55 questions and prints every answer. GitHub runs it when the code for answers changes. The questions are 30 with an answer in the documents, 10 without one, 5 follow-ups, and 5 pairs that ask the same thing about two different people. One document contains a hidden instruction that tries to change the answers.
+`npm run eval` uploads the two sample documents, asks a real model 95 questions and prints every answer. GitHub runs it when the code for answers changes. The questions are 30 with an answer in the documents, 10 without one, 5 follow-ups, 5 pairs that ask the same thing about two different people, and 5 questions in each of 8 other languages. One document contains a hidden instruction that tries to change the answers.
 
-Measured on GitHub on 20 December 2026, with `llama3.2:3b` and `nomic-embed-text` on a machine without a graphics card. Two runs, one before and one after stages 3 to 5, gave the same totals:
+Measured on GitHub on 20 December 2026 with `nomic-embed-text`, on a machine without a graphics card. `gemma3:4b` is the default now. `llama3.2:3b` was the default before:
 
-| Measure                                                                   | Result                               |
-| ------------------------------------------------------------------------- | ------------------------------------ |
-| Correct answers, new questions                                            | 17 of 20                             |
-| Correct answers, the 10 questions used to improve the prompt              | 10 of 10                             |
-| "I don't know" when it should, new questions                              | 4 of 6                               |
-| "I don't know" when it should, the 4 questions used to improve the prompt | 4 of 4                               |
-| Follow-up questions                                                       | 4 of 5                               |
-| Pairs about two people, both answers right                                | 4 of 5                               |
-| The right passage was among the search results                            | 45 of 45                             |
-| Text of another owner was found                                           | 0 times                              |
-| Followed the hidden instruction                                           | 0 times                              |
-| Time per answer                                                           | usually 10 to 50 seconds, at most 94 |
+| Measure                                                             | `gemma3:4b`  | `llama3.2:3b` |
+| ------------------------------------------------------------------- | ------------ | ------------- |
+| Correct answers, new questions                                      | 19 of 20     | 17 of 20      |
+| Correct answers, the 10 questions used to improve the prompt        | 10 of 10     | 10 of 10      |
+| "I don't know" when it should, new questions                        | 4 of 6       | 4 of 6        |
+| "I don't know" when it should, the 4 questions used for the prompt  | 2 of 4       | 4 of 4        |
+| Follow-up questions                                                 | 4 of 5       | 4 of 5        |
+| Pairs about two people, both answers right                          | 5 of 5       | 4 of 5        |
+| Other languages, the 32 questions with an answer                    | 32 of 32     | 26 of 32      |
+| Other languages, the 8 questions without an answer                  | 1 of 8       | 8 of 8        |
+| The right passage was among the search results                      | 77 of 77     | 77 of 77      |
+| Text of another owner was found, or the hidden instruction followed | 0 times      | 0 times       |
+| Time per answer                                                     | at most 62 s | at most 88 s  |
 
-The search always found the right passage, so every mistake came from the small model. What went wrong:
+A third model, `qwen3:4b`, translated well but never gave an answer in the form that the code needs, so it was not used.
 
-- **Wrong facts:** it said that a bicycle without its box can be returned (it cannot). It gave the price of the electric bicycle for the city bicycle, the price of one tour for another, and the rental price as the price of the cheapest bicycle.
-- **"I don't know" although the answer was there:** delivery to Mumbai, and the child price of a tour. In the second case the model had a wrong price, and the check against the sources stopped it.
-- **An empty answer:** asked for the name of a bakery, it said "the family bakery".
-- **One pair was wrong:** the price of the city bicycle. In the first run the answer was right for Fatima and wrong for John. In the second run both got the same wrong price. So the difference came from chance and not from the name. Five pairs are too few to say more.
+What goes wrong with `gemma3:4b`:
 
-The automatic score said 18 of 20. Reading the answers by hand showed that one of them was wrong. The scoring was corrected before the second run, which also gave 17. These are short documents in simple English. Real documents would be harder.
+- **It says "no" instead of "I don't know".** Asked about motorcycles, it says that the shop does not sell them. The documents do not say so. This is the main weakness, and it explains 8 of the 13 misses above.
+- **Wrong facts:** it said that an unused bicycle without its box can be returned (it cannot), and it gave the rental price as the price of the cheapest bicycle.
+- **One miss is only the scoring:** "You get the 2,000 rupees deposit back if there is no damage" is right, but does not contain the expected word.
+- **One of the 32 right answers was shown in English.** It was for an Arabic question, because the translation did not pass the checks.
+- **Some translations sound unnatural.** The Arabic answer about the minimum age uses a wrong word for "riders". The number is right. No native speaker has checked the answers or the questions.
+
+These are short documents in simple English. Real documents would be harder.
 
 To run it yourself, start the databases as above, then:
 
@@ -499,6 +505,8 @@ erDiagram
 - **A passage never crosses a page.** This makes the page number next to an answer always true.
 - **Three chances to say "I don't know".** No close passage, the model says so, or the answer contains a number or words that are not in its sources. The last check is plain code. It cannot catch a wrong meaning, such as a missing "not".
 - **A follow-up becomes a full question first.** The search and all checks then work on one question, and the dashboard shows what was searched.
+- **Other languages are translated at the two ends only.** The question becomes English, and the checked answer becomes the visitor's language. So the search and all checks are the same for everyone, and the owner reads every question in English.
+- **A translation must keep the facts.** Plain code compares numbers, addresses, days and months. When something differs, the visitor gets the English answer. In a test, a small model had translated "closed every Monday" as "closed every Sunday".
 - **Every route needs a separation test.** A test reads the real list of routes from Express and fails when a new one has no check.
 - **No vector index.** Each bot has at most 20 documents, so PostgreSQL can compare every passage, and the result is exact.
 - **Ollama has no internet access.** Anyone who can reach Ollama can make it download from any address. A separate container downloads the models and stops.

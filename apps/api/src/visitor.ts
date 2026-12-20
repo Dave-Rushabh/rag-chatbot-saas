@@ -1,4 +1,11 @@
-import { LIMITS, withOwnerId, type FileStore, type Pool, type Tone } from '@rag/shared';
+import {
+  LIMITS,
+  withOwnerId,
+  type FileStore,
+  type Language,
+  type Pool,
+  type Tone,
+} from '@rag/shared';
 import { jwtVerify, SignJWT } from 'jose';
 import { createHmac, randomUUID } from 'node:crypto';
 import { ApiError } from './errors.js';
@@ -36,6 +43,8 @@ export interface VisitorBot {
   greeting: string;
   tone: Tone;
   dailyReplies: number;
+  /** Besides English. */
+  languages: Language[];
   logoKey: string | null;
   logoType: string | null;
   sites: string[];
@@ -54,7 +63,7 @@ export async function findBot(pool: Pool, publicKey: string): Promise<VisitorBot
   if (!ids) return null;
   return withOwnerId(pool, ids.ownerId, async (client) => {
     const bot = await client.query<Omit<VisitorBot, 'ownerId' | 'botId' | 'sites'>>(
-      `SELECT name, color, greeting, tone, daily_replies AS "dailyReplies",
+      `SELECT name, color, greeting, tone, languages, daily_replies AS "dailyReplies",
               logo_key AS "logoKey", logo_type AS "logoType"
        FROM bots WHERE id = $1`,
       [ids.botId],
@@ -122,6 +131,7 @@ export async function startSession(
       name: bot.name,
       color: bot.color,
       greeting: bot.greeting,
+      languages: bot.languages,
       hasLogo: bot.logoKey !== null,
     },
   };

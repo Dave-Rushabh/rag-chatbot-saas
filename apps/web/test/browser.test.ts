@@ -31,8 +31,24 @@ const REPLIES: Record<string, object> = {
     ],
   },
   'GET /v1/inbox': {
-    unanswered: [{ id: ID(4), question: `Do you repair tandems? ${ATTACK}`, answer: null }],
-    unhelpful: [{ id: ID(5), question: 'What does one day cost?', answer: '900 rupees a day.' }],
+    unanswered: [
+      {
+        id: ID(4),
+        question: `Do you repair tandems? ${ATTACK}`,
+        answer: null,
+        language: 'en',
+        originalQuestion: null,
+      },
+    ],
+    unhelpful: [
+      {
+        id: ID(5),
+        question: 'What does one day cost?',
+        answer: '900 rupees a day.',
+        language: 'ar',
+        originalQuestion: 'كم تكلفة يوم واحد؟',
+      },
+    ],
     messages: [{ id: ID(6), email: 'visitor@example.com', message: 'Do you have this in blue?' }],
     ownAnswers: [],
     blocked: [
@@ -46,6 +62,7 @@ const REPLIES: Record<string, object> = {
       greeting: 'Hello!',
       tone: 'friendly',
       dailyReplies: 200,
+      languages: ['ar', 'es'],
       hasLogo: false,
     },
     sites: [
@@ -61,6 +78,7 @@ const REPLIES: Record<string, object> = {
   'POST /v1/questions': {
     answer: 'Delivery inside Ahmedabad costs 150 rupees.',
     searchedFor: 'How much is delivery?',
+    english: { question: 'How much is delivery?', answer: null },
     sources: [{ title: 'Handbook', page: 2, text: 'Delivery inside Ahmedabad: 150 rupees.' }],
   },
 };

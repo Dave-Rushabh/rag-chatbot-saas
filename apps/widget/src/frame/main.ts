@@ -1,5 +1,7 @@
 import type { FrameMessage } from '../messages';
+import { LANGUAGES, type Language } from '../../../../packages/shared/src/languages';
 import { textColorOn } from './color';
+import { TEXTS } from './texts';
 
 /**
  * The chat inside the iframe. It runs on our own origin. All text from the owner, the visitor
@@ -10,20 +12,14 @@ interface Bot {
   color: string;
   greeting: string;
   hasLogo: boolean;
+  /** Besides English. */
+  languages: Language[];
 }
 interface Turn {
   question: string;
   answer: string | null;
 }
 
-const MESSAGES: Record<string, string> = {
-  slow_down: 'That was a lot of questions. Please wait a minute.',
-  bot_is_resting: 'The assistant has reached its limit for today. Please contact us directly.',
-  no_credits: 'I cannot answer now. Leave a message, and the owner will see it.',
-  bad_message: 'Please check your email address and message.',
-  bad_question: 'Please write a question of 3 to 500 characters.',
-  not_allowed_here: 'The chat is not available on this website.',
-};
 const CLOSED = { width: 64, height: 64 };
 const OPEN = { width: 380, height: 560 };
 
@@ -33,7 +29,12 @@ const key = new URLSearchParams(location.search).get('bot') ?? '';
 /** The browser sets the referrer, so the page around us cannot pretend to be another website. */
 const site = URL.canParse(document.referrer) ? new URL(document.referrer).origin : '';
 let token = '';
+/** In English, also when the chat is in another language. */
 const history: Turn[] = [];
+let language: Language = 'en';
+/** A function, because the visitor can change the language at any time. */
+const text = () => TEXTS[language];
+const problem = (code: string) => text().errors[code] ?? text().failed;
 
 const tell = (message: FrameMessage) => {
   window.parent.postMessage(message, site);
@@ -61,10 +62,11 @@ async function startSession(): Promise<Bot | null> {
   return session.bot;
 }
 
-function show(className: string, text: string): HTMLElement {
+function show(className: string, content: string): HTMLElement {
   const item = document.createElement('p');
   item.className = className;
-  item.textContent = text;
+  item.dir = 'auto'; // each message keeps its own direction
+  item.textContent = content;
   get('log').append(item);
   item.scrollIntoView({ block: 'end' });
   return item;
@@ -72,8 +74,8 @@ function show(className: string, text: string): HTMLElement {
 
 async function ask(question: string) {
   show('visitor', question);
-  const waiting = show('bot waiting', 'Searching the documents');
-  const send = () => post('/api/questions', { question, history: history.slice(-3) });
+  const waiting = show('bot waiting', text().searching);
+  const send = () => post('/api/questions', { question, language, history: history.slice(-3) });
   try {
     let reply = await send();
     if (reply.status === 401 && (await startSession())) reply = await send(); // token expired
@@ -81,24 +83,32 @@ async function ask(question: string) {
       const code = (reply.body as { error?: string }).error ?? '';
       waiting.remove();
       if (code === 'no_credits') showContactForm();
-      show('bot', MESSAGES[code] ?? 'Something went wrong. Please try again.');
+      show('bot', problem(code));
       return;
     }
-    const { id, answer, sources } = reply.body as {
+    const { id, answer, sources, english } = reply.body as {
       id: string;
       answer: string | null;
+      english: Turn;
       sources: { title: string; page: number }[];
     };
     waiting.remove();
-    show('bot', answer ?? "I don't know. I could not find this in the documents.");
+    show('bot', answer ?? text().unknown);
     for (const { title, page } of sources) {
-      show('source', page > 0 ? `Source: ${title}, page ${page}` : `Source: ${title}`);
+      const item = show('source', '');
+      const name = document.createElement('bdi'); // a title in another script stays in one piece
+      name.textContent = title;
+      item.dir = document.documentElement.dir;
+      item.append(`${text().source}: `, name, page > 0 ? `, ${text().page} ${page}` : '');
     }
     if (answer !== null) showRating(id);
-    history.push({ question, answer: answer?.slice(0, 1000) ?? null });
+    history.push({
+      question: english.question,
+      answer: english.answer?.slice(0, 1000) ?? null,
+    });
   } catch {
     waiting.remove();
-    show('bot', 'The connection was lost. Please try again.');
+    show('bot', text().lost);
   }
 }
 
@@ -106,15 +116,15 @@ async function ask(question: string) {
 function showRating(replyId: string) {
   const button = document.createElement('button');
   button.className = 'rating';
-  button.textContent = 'This did not help';
+  button.textContent = text().notHelpful;
   button.addEventListener('click', () => {
     button.disabled = true;
     void post(`/api/replies/${encodeURIComponent(replyId)}/rating`, { helpful: false }).then(
       ({ status }) => {
-        button.textContent = status === 200 ? 'Thank you, the owner will see this' : 'Not sent';
+        button.textContent = status === 200 ? text().thanks : text().notSent;
       },
       () => {
-        button.textContent = 'Not sent';
+        button.textContent = text().notSent;
       },
     );
   });
@@ -135,8 +145,8 @@ async function sendMessage() {
   const code = (reply.body as { error?: string }).error ?? '';
   if (reply.status === 200) {
     get('contact').hidden = true;
-    show('bot', 'Thank you. Your message was sent.');
-  } else show('bot', MESSAGES[code] ?? 'Your message was not sent. Please try again.');
+    show('bot', text().sent);
+  } else show('bot', problem(code));
 }
 
 function setOpen(open: boolean) {
@@ -157,7 +167,42 @@ function decorate(bot: Bot) {
     logo.src = `/logo?bot=${encodeURIComponent(key)}`;
     logo.hidden = false;
   }
-  show('bot', bot.greeting);
+  const greeting = show('bot', bot.greeting);
+  if (bot.languages.length === 0) return;
+  const menu = get('language') as HTMLSelectElement;
+  for (const code of ['en', ...bot.languages] as const) {
+    const option = new Option(LANGUAGES[code].own, code);
+    option.lang = code;
+    menu.append(option);
+  }
+  menu.hidden = false;
+  menu.addEventListener('change', () => {
+    setLanguage(menu.value as Language);
+    // The owner wrote the greeting in English. Other languages have a standard one.
+    const hello = language === 'en' ? bot.greeting : text().greeting;
+    if (get('log').childElementCount === 1) greeting.textContent = hello;
+    else show('bot', hello);
+  });
+}
+
+/** Changes every fixed text and the direction. Messages that are already there stay. */
+function setLanguage(chosen: Language) {
+  language = chosen;
+  const { documentElement } = document;
+  documentElement.lang = chosen;
+  documentElement.dir = LANGUAGES[chosen].rightToLeft ? 'rtl' : 'ltr';
+  const labels: Record<string, string> = {
+    close: text().close,
+    send: text().send,
+    note: text().note,
+    'email-label': text().email,
+    'message-label': text().message,
+    'send-message': text().sendMessage,
+  };
+  for (const [id, label] of Object.entries(labels)) get(id).textContent = label;
+  get('open').ariaLabel = text().open;
+  get('question').ariaLabel = text().question;
+  get('language').ariaLabel = text().language;
 }
 
 async function start() {
@@ -190,7 +235,7 @@ async function start() {
   get('contact').addEventListener('submit', (event) => {
     event.preventDefault();
     sendMessage().catch(() => {
-      show('bot', 'The connection was lost. Please try again.');
+      show('bot', text().lost);
     });
   });
   tell({ v: 1, type: 'ready' });

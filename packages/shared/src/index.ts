@@ -3,6 +3,7 @@ export * from './env.js';
 export * from './fake-model.js';
 export * from './files.js';
 export * from './jobs.js';
+export * from './languages.js';
 export * from './limits.js';
 export * from './logger.js';
 export * from './migrate.js';

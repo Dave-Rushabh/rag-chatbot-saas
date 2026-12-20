@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type SubmitEvent } from 'react';
+import { LANGUAGE_CODES, LANGUAGES } from '../../../../packages/shared/src/languages';
 import { problemOf, send } from '../lib/request';
 import { Mascot } from './brand';
 
@@ -9,6 +10,7 @@ interface Reply {
   answer: string | null;
   /** What the search used. It differs from the question for a follow-up. */
   searchedFor: string;
+  english: { question: string; answer: string | null };
   sources: { title: string; page: number; text: string }[];
 }
 
@@ -25,17 +27,22 @@ export function Ask({ note }: { note: string }) {
     const form = event.currentTarget;
     const value = new FormData(form).get('question');
     const question = typeof value === 'string' ? value : '';
+    const language = new FormData(form).get('language');
     const history = chat
       .slice(-HISTORY_TURNS)
-      .map((turn) => ({ question: turn.question, answer: turn.answer?.slice(0, 1000) ?? null }));
+      .map(({ english }) => ({ ...english, answer: english.answer?.slice(0, 1000) ?? null }));
     setAsking(true);
     setMessage('');
-    const work = send<Omit<Reply, 'question'>>('POST', '/questions', { question, history });
+    const work = send<Omit<Reply, 'question'>>('POST', '/questions', {
+      question,
+      language,
+      history,
+    });
     const problem = await problemOf(work);
     if (problem) setMessage(problem);
     else {
       setChat([...chat, { ...((await work) as Omit<Reply, 'question'>), question }]);
-      form.reset();
+      (form.elements.namedItem('question') as HTMLInputElement).value = ''; // keeps the language
     }
     setAsking(false);
   }
@@ -60,14 +67,18 @@ export function Ask({ note }: { note: string }) {
       <div role="log" className="cards">
         {chat.map((reply, index) => (
           <article className="chat" key={index}>
-            <p className="bubble mine">{reply.question}</p>
+            <p className="bubble mine" dir="auto">
+              {reply.question}
+            </p>
             {reply.searchedFor !== reply.question && (
               <p className="muted">Searched for: {reply.searchedFor}</p>
             )}
             <div className="turn">
               <Mascot size={44} unsure={reply.answer === null} />
               <div className="bubble">
-                <p>{reply.answer ?? "I don't know. I could not find this in your files."}</p>
+                <p dir="auto">
+                  {reply.answer ?? "I don't know. I could not find this in your files."}
+                </p>
                 {reply.sources.map((source, position) => (
                   <details key={position}>
                     <summary>
@@ -83,9 +94,19 @@ export function Ask({ note }: { note: string }) {
         ))}
       </div>
       <form onSubmit={(event) => void ask(event)}>
+        <label className="row start">
+          Language
+          <select name="language" defaultValue="en">
+            {LANGUAGE_CODES.map((code) => (
+              <option key={code} value={code}>
+                {LANGUAGES[code].name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label htmlFor="question">{chat.length > 0 ? 'Next question' : 'Question'}</label>
         <div className="row">
-          <input id="question" name="question" required minLength={3} maxLength={500} />
+          <input id="question" name="question" dir="auto" required minLength={3} maxLength={500} />
           <button disabled={asking}>{asking ? 'Searching' : 'Ask'}</button>
         </div>
       </form>

@@ -3,6 +3,11 @@
 import { useReverification } from '@clerk/nextjs';
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { problemOf, send } from '../lib/request';
+import {
+  LANGUAGE_CODES,
+  LANGUAGES,
+  type Language,
+} from '../../../../packages/shared/src/languages';
 import { textColorOn } from '../../../widget/src/frame/color';
 import { Icon } from './brand';
 
@@ -12,6 +17,7 @@ interface Bot {
   greeting: string;
   tone: string;
   dailyReplies: number;
+  languages: Language[];
   hasLogo: boolean;
 }
 interface Site {
@@ -82,6 +88,7 @@ export function Widget({ info }: { info: WidgetInfo }) {
       greeting: textOf(form, 'greeting'),
       tone: textOf(form, 'tone'),
       dailyReplies: Number(textOf(form, 'dailyReplies')),
+      languages: form.getAll('languages'),
     };
     await run(send('PUT', '/widget/bot', changes), 'Saved.');
   }
@@ -163,6 +170,29 @@ export function Widget({ info }: { info: WidgetInfo }) {
             </span>
             <span>This button appears on your website.</span>
           </p>
+          <fieldset>
+            <legend>Languages</legend>
+            <p className="muted">
+              The chat starts in English. Visitors can change to a language that you switch on. The
+              answers are translated by AI, and your files should be in English.
+            </p>
+            <div className="choices">
+              <label>
+                <input type="checkbox" checked disabled /> English
+              </label>
+              {LANGUAGE_CODES.filter((code) => code !== 'en').map((code) => (
+                <label key={code}>
+                  <input
+                    type="checkbox"
+                    name="languages"
+                    value={code}
+                    defaultChecked={bot.languages.includes(code)}
+                  />{' '}
+                  {LANGUAGES[code].name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <label>
             Most replies per day
             <input

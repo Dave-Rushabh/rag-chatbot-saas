@@ -6,7 +6,9 @@ import type { Visitor } from './visitor.js';
 export async function readInbox(pool: Pool, clerkUserId: string) {
   return withOwner(pool, clerkUserId, async (client) => {
     const replies = await client.query<{ answer: string | null }>(
-      `SELECT id, question, answer, created_at AS "createdAt" FROM replies
+      `SELECT id, question, answer, language, original_question AS "originalQuestion",
+              created_at AS "createdAt"
+       FROM replies
        WHERE NOT done AND (answer IS NULL OR helpful = false)
        ORDER BY created_at DESC, id LIMIT 100`,
     );

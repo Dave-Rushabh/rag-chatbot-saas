@@ -103,6 +103,10 @@ test('from upload to answer, and only for the owner', async () => {
   expect(mine.body).toEqual({
     searchedFor: 'What does delivery to Surat cost?',
     answer: 'Delivery to Surat costs 600 rupees.',
+    english: {
+      question: 'What does delivery to Surat cost?',
+      answer: 'Delivery to Surat costs 600 rupees.',
+    },
     sources: [{ title: 'Prices', page: 2, text: 'Delivery to Surat costs 600 rupees.' }],
   });
   expect((await ask(asha, 'Do elephants fly?')).body).toMatchObject({ answer: null, sources: [] });
@@ -255,6 +259,7 @@ test('an answer with invented facts becomes "I do not know"', async () => {
     model: {
       name: 'inventing',
       rewrite: (question) => Promise.resolve(question),
+      translate: () => Promise.resolve(null),
       reply: (_question, passages) =>
         Promise.resolve({ answer: 'A full service costs 999 rupees.', sources: passages }),
     },
