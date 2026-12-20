@@ -21,9 +21,10 @@ afterAll(async () => {
 
 test('a job goes through the queue, and the health check fails after the worker stops', async () => {
   expect(await isAlive(redisUrl)).toBe(false);
+  const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
   const heartbeat = await startHeartbeat({
-    redisUrl,
-    databaseUrl: db.appUrl,
+    connection,
+    pool: db.pool,
     log: createLogger('test'),
     everyMs: 200,
     queueName: `test-${crypto.randomUUID()}`,
@@ -34,6 +35,7 @@ test('a job goes through the queue, and the health check fails after the worker 
 
   await heartbeat.queue.obliterate({ force: true });
   await heartbeat.stop();
+  connection.disconnect();
   await vi.waitFor(async () => {
     expect(await isAlive(redisUrl)).toBe(false);
   }, 5_000);

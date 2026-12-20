@@ -1,5 +1,7 @@
 import { SignOutButton, UserButton } from '@clerk/nextjs';
 import { auth } from '@clerk/nextjs/server';
+import { Ask } from '../../../components/ask';
+import { Documents } from '../../../components/documents';
 import { loadAccount } from '../../../lib/account';
 
 export default async function DashboardPage() {
@@ -36,17 +38,23 @@ export default async function DashboardPage() {
   const { account } = result;
   return (
     <>
-      <UserButton />
-      <h1>Dashboard</h1>
-      <dl>
-        <dt>Account</dt>
-        <dd>{account.id}</dd>
-        <dt>Created</dt>
-        <dd>{new Date(account.createdAt).toISOString().slice(0, 10)}</dd>
-        <dt>Credits</dt>
-        <dd>{account.credits}</dd>
-      </dl>
-      <p className="muted">Uploading documents arrives in stage 1.</p>
+      <header className="row">
+        <h1>Dashboard</h1>
+        <UserButton />
+      </header>
+      {!account.approved && (
+        <p className="message">
+          Your email address is not on the approved list for this demo, so you cannot upload
+          documents or ask questions.
+        </p>
+      )}
+      <Documents canUpload={account.approved} />
+      {account.approved && <Ask />}
+      <p className="muted">
+        {account.model === 'fake'
+          ? 'Test mode: answers come from a simple word search, not from AI.'
+          : `Answers are written by ${account.model} and can be wrong. Check the source.`}
+      </p>
     </>
   );
 }

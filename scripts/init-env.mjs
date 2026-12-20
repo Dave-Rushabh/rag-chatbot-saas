@@ -18,10 +18,15 @@ if (existsSync('.env')) {
   console.log(`Created .env for ${origin}`);
 }
 
+const needed = {
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'The website and API will refuse to start without it.',
+  CLERK_SECRET_KEY: 'The website and API will refuse to start without it.',
+  APPROVED_EMAILS: 'Nobody can upload documents or ask questions without it.',
+};
 const file = readFileSync('.env', 'utf8');
-for (const name of ['NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'CLERK_SECRET_KEY']) {
+for (const [name, reason] of Object.entries(needed)) {
   const inFile = new RegExp(`^${name}=.+$`, 'm').test(file);
   if (!process.env[name] && !inFile) {
-    console.warn(`${name} is not set. The website and API will refuse to start without it.`);
+    console.warn(`${name} is not set. ${reason}`);
   }
 }

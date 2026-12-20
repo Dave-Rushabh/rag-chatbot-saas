@@ -1,0 +1,55 @@
+name: Real model
+
+# Asks a real model the questions in evals/handbook.ts and shows the score, good or bad.
+# It downloads about 2.3 GB and is slow, so it runs only when the code for answers changes,
+# or by hand. The score is in the summary of the run.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - evals/**
+      - samples/**
+      - packages/shared/src/ollama.ts
+      - packages/shared/src/vector-store.ts
+      - apps/api/src/answer.ts
+      - apps/worker/src/split.ts
+      - compose.yaml
+      - .github/workflows/real-model.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-model-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  questions:
+    name: Sample handbook
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 5s --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
+      OLLAMA_URL: http://127.0.0.1:11434
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Download the models and start Ollama, as in compose.yaml
+        run: |
+          node scripts/init-env.mjs
+          docker compose -f compose.yaml -f compose.dev.yaml up --detach --quiet-pull ollama
+          timeout 60 sh -c 'until curl -sf http://127.0.0.1:11434/api/tags; do sleep 1; done'
+      - run: npm run eval

@@ -16,6 +16,7 @@ export async function createSignInStub() {
   const auth: AuthOptions = {
     issuer,
     allowedOrigins: [origin],
+    approvedEmails: ['asha@example.com', 'ravi@example.com'],
     keys: createLocalJWKSet({ keys: [jwk] }),
   };
 
@@ -30,6 +31,8 @@ export async function createSignInStub() {
       v: 2,
       sts: 'active',
       fva: [1, 1],
+      email: 'asha@example.com',
+      email_verified: true,
       iat: now,
       exp: now + 60,
       ...claims,

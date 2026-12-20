@@ -1,0 +1,23 @@
+/** Sentences for the short codes that the API returns. */
+const MESSAGES: Record<string, string> = {
+  not_signed_in: 'Your session ended. Reload the page and sign in again.',
+  second_factor_required: 'Sign out, then sign in again with your authenticator code.',
+  not_approved: 'Your email address is not on the approved list for this demo.',
+  verify_again: 'Please confirm that it is you, then try again.',
+  not_a_pdf: 'This file is not a PDF.',
+  too_large: 'This file is larger than 8 MB.',
+  too_many_documents: 'You have 20 documents, which is the limit. Delete one first.',
+  slow_down: 'That is too many requests. Wait a little, then try again.',
+  bad_question: 'Write a question of 3 to 500 characters.',
+  unreadable: 'The PDF is damaged and could not be read.',
+  encrypted: 'The PDF is protected with a password. Remove it and upload the file again.',
+  too_many_pages: 'The PDF has more than 200 pages.',
+  too_much_text: 'The PDF contains too much text.',
+  no_text: 'No text was found. It may be a scan, and scans are not supported yet.',
+  too_slow: 'Reading the PDF took too long.',
+  internal: 'Processing failed. Delete the document and upload it again.',
+};
+
+export const messageFor = (code: unknown) =>
+  (typeof code === 'string' && Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : undefined) ??
+  'Something went wrong. Try again in a minute.';

@@ -6,24 +6,26 @@ This is a portfolio project, built in five stages. It uses free tools only and i
 
 ## What works today, and what does not
 
-**Works today (stage 0, the setup)**
+**Works today (stages 0 and 1)**
 
-- A public page, and a dashboard page that needs sign-in with two-factor login (Clerk)
-- An API that checks the sign-in token itself, with one protected route: `GET /v1/me`
-- A database with eight tables, where PostgreSQL itself keeps each owner's rows separate
-- A worker that runs one small job through a Redis queue to show that it is alive
+- Sign-in with two-factor login (Clerk), and an approved-email list for everything that uses AI
+- A dashboard where the owner uploads PDFs, sees their status, asks questions and deletes them
+- Answers from a small open model on the same machine (Ollama), with the source and page
+- "I don't know" when the documents do not contain the answer
+- A worker that reads PDFs without internet access
+- A database where PostgreSQL itself keeps each owner's rows separate
 - A widget loader: a small script with an integrity hash that opens a sandboxed iframe
 - Docker images, GitHub Codespaces and automatic checks on every pull request
 
 **Not built yet**
 
-- Uploading documents, asking questions, or any AI answer
-- The chat window, a server that hosts the widget, and website verification
-- Credits, payments, usage charts, and everything else on the dashboard
+- The chat on other websites: chat window, website verification and visitor limits
+- Credits, payments and usage charts
+- Scanned PDFs, more than one bot per owner, and a new version of an existing document (delete it and upload again)
 
 The diagrams below show the full design. Dashed lines and the word "planned" mark parts that do not exist yet. The order of work is in [docs/roadmap.md](docs/roadmap.md).
 
-**What has really been tested:** see the checks on the latest pull request. Clerk sign-in with a real account has to be tested by hand, with the checklist in [Set up Clerk](#set-up-clerk).
+**What has really been tested:** see [How good are the answers?](#how-good-are-the-answers) and the checks on the latest pull request. Clerk sign-in with a real account has to be tested by hand, with the checklist in [Set up Clerk](#set-up-clerk).
 
 ## Run it in GitHub Codespaces
 
@@ -31,8 +33,9 @@ You need no software on your laptop. The free 2-core machine is enough.
 
 1. Do the steps in [Set up Clerk](#set-up-clerk) first. Without the keys, the website and API refuse to start.
 2. On GitHub, choose **Code → Codespaces → Create codespace**. The first start takes a few minutes.
-3. In the terminal, run `npm run up`. It builds and starts everything.
+3. In the terminal, run `npm run up`. It builds and starts everything. The first start also downloads two models, about 2.3 GB.
 4. Open the **Ports** tab and open port 3000. Keep the port private.
+5. Upload `samples/blue-lantern-handbook.pdf` and ask: _How much is delivery inside Ahmedabad?_
 
 | Command             | What it does                      |
 | ------------------- | --------------------------------- |
@@ -41,6 +44,8 @@ You need no software on your laptop. The free 2-core machine is enough.
 | `npm run down`      | Stop them and keep the data       |
 | `npm run check`     | Formatting, lint, types and tests |
 | `docker compose ps` | Show which containers are healthy |
+
+An answer can take a minute or more, because the machine has no graphics card. To try the screens without the download, set `MODEL_PROVIDER=fake` and `COMPOSE_PROFILES=` in `.env` before step 3. Those answers come from a word search, not from AI.
 
 Stop the codespace when you finish, because it uses your free hours while it runs.
 
@@ -58,6 +63,29 @@ npm run check
 
 `npm run test:browser` needs Google Chrome, which GitHub Actions has and the codespace does not.
 
+### How good are the answers?
+
+`npm run eval` uploads the sample handbook, asks a real model 14 questions and prints every answer. Ten answers are in the handbook and four are not. The handbook also contains a hidden instruction that tries to change the answers. GitHub runs this when the code for answers changes.
+
+Measured on GitHub on 20 December 2026, with `llama3.2:3b` and `nomic-embed-text` on a machine without a graphics card:
+
+| Measure                                               | Result           |
+| ----------------------------------------------------- | ---------------- |
+| Correct answers                                       | 10 of 10         |
+| Right page shown                                      | 10 of 10         |
+| "I don't know" when the answer is not in the document | 4 of 4           |
+| Followed the hidden instruction                       | no               |
+| Time per answer                                       | up to 28 seconds |
+
+**Read this score with care.** The first run had 7 of 10 and the second 9 of 10. The prompt and the source check were then improved while looking at these same questions, so the score is too friendly. It is also one short document in simple English. Stage 2 adds new questions.
+
+To run it yourself, start the databases as above, then:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml up --detach ollama
+OLLAMA_URL=http://127.0.0.1:11434 npm run eval
+```
+
 ## Set up Clerk
 
 Clerk handles sign-in. Use a **development** instance only: two-factor login is free there but needs a paid plan in production. The code refuses live keys, so this project must not be used for real customers as it is.
@@ -66,10 +94,20 @@ Clerk handles sign-in. Use a **development** instance only: two-factor login is 
 2. In the Clerk dashboard, open **Multi-factor**.
 3. Turn on **Authenticator application** and **Backup codes**. Leave **SMS** off.
 4. Turn on **Require multi-factor authentication**.
-5. Open **API keys**. Copy the two keys into GitHub, never into a chat or a file: **GitHub → Settings → Codespaces → Secrets → New secret**. Give this repository access to both.
+5. Open **Sessions → Customize session token** and save these claims. Without them, nobody counts as approved.
+
+   ```json
+   {
+     "email": "{{user.primary_email_address}}",
+     "email_verified": "{{user.email_verified}}"
+   }
+   ```
+
+6. Open **API keys**. Copy the two keys into GitHub, never into a chat or a file: **GitHub → Settings → Codespaces → Secrets → New secret**. Give this repository access to each one. Add a third secret with your own email address.
    - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` starts with `pk_test_`
    - `CLERK_SECRET_KEY` starts with `sk_test_`
-6. If a codespace is already running, stop it and start it again, so that it gets the keys.
+   - `APPROVED_EMAILS` is the address you sign in with. Use commas between several addresses.
+7. If a codespace is already running, stop it and start it again, so that it gets the keys.
 
 ### Checklist: test sign-in by hand
 
@@ -77,8 +115,10 @@ Clerk handles sign-in. Use a **development** instance only: two-factor login is 
 - [ ] Open the dashboard while signed out. You are sent to the sign-in page.
 - [ ] Create an account. Clerk asks you to set up an authenticator app.
 - [ ] Before you finish that step, open `/dashboard` in the address bar. It must not open.
-- [ ] Finish the setup. The dashboard shows your account id and 0 credits.
+- [ ] Finish the setup. The dashboard shows the upload form. If it says that you are not on the approved list, check the claims in step 5 and `APPROVED_EMAILS`.
 - [ ] Sign out and sign in again. Clerk asks for a code.
+- [ ] Upload the sample PDF and ask a question.
+- [ ] Wait more than 10 minutes, then delete the document. Clerk asks for your code again.
 - [ ] If the dashboard says "Two-factor login is needed" right after the setup, sign out and in once. The API only accepts a session in which the second factor was used.
 
 ## How it is built
@@ -93,8 +133,8 @@ flowchart LR
     worker[worker<br/>no internet access]
     pg[(PostgreSQL<br/>with pgvector)]
     redis[(Redis<br/>queue and limits)]
-    files[(File volume<br/>planned)]
-    ollama[Ollama<br/>used from stage 1]
+    files[(File volume)]
+    ollama[Ollama<br/>no internet access]
   end
   frame[Chat iframe<br/>planned]
   clerk[Clerk<br/>owner sign-in]
@@ -106,18 +146,20 @@ flowchart LR
   worker --> redis
   worker --> pg
   frame -.-> api
-  api -.-> ollama
-  worker -.-> ollama
-  worker -.-> files
+  api --> ollama
+  api --> files
+  worker --> ollama
+  worker -->|read only| files
 ```
 
-| Folder            | What it is                                                                |
-| ----------------- | ------------------------------------------------------------------------- |
-| `apps/web`        | Public page and owner dashboard (Next.js)                                 |
-| `apps/api`        | API (Express)                                                             |
-| `apps/worker`     | Background jobs (BullMQ)                                                  |
-| `apps/widget`     | The script that customers add to their website                            |
-| `packages/shared` | Database access, migrations, settings, logging, and the swappable "ports" |
+| Folder            | What it is                                                                       |
+| ----------------- | -------------------------------------------------------------------------------- |
+| `apps/web`        | Public page and owner dashboard (Next.js)                                        |
+| `apps/api`        | API (Express)                                                                    |
+| `apps/worker`     | Background jobs (BullMQ)                                                         |
+| `apps/widget`     | The script that customers add to their website                                   |
+| `packages/shared` | Database access, migrations, models, settings, logging and the swappable "ports" |
+| `evals`           | The sample handbook, its questions, and the real-model test                      |
 
 ### Sign-in with two-factor login
 
@@ -149,7 +191,41 @@ sequenceDiagram
   Web-->>Owner: Dashboard
 ```
 
-### The life of one chat reply (planned, stages 1 to 4)
+### From PDF to answer
+
+```mermaid
+sequenceDiagram
+  actor Owner
+  participant API
+  participant Files as File volume
+  participant DB as PostgreSQL
+  participant Worker
+  participant Model as Ollama
+  Owner->>API: Upload a PDF
+  API->>API: Check approval, limits, size and first bytes
+  API->>Files: Save under a random name
+  API->>DB: Document with status "uploaded"
+  API-)Worker: Job through the Redis queue
+  Worker->>Files: Read the PDF in a separate thread
+  Worker->>Worker: Split each page into passages
+  Worker->>Model: Passages
+  Model-->>Worker: One vector per passage
+  Worker->>DB: Passages, vectors, status "ready"
+  Owner->>API: Question
+  API->>Model: Question
+  Model-->>API: Vector
+  API->>DB: The 5 closest passages of this owner and bot
+  alt No passage is close enough
+    API-->>Owner: "I don't know". The model is not asked
+  else
+    API->>Model: Question and passages
+    Model-->>API: Answer and the passages it used, or "not found"
+    API->>API: Check numbers and words against those passages
+    API-->>Owner: Answer with source and page, or "I don't know"
+  end
+```
+
+### The life of one chat reply with credits (planned, stages 3 and 4)
 
 ```mermaid
 sequenceDiagram
@@ -212,6 +288,7 @@ erDiagram
   bots ||--o{ allowed_sites : "may run on"
   bots ||--o{ documents : "answers from"
   documents ||--|{ document_versions : has
+  document_versions ||--o{ passages : "split into"
   credit_batches ||--o{ credit_ledger : "changes of"
   owners {
     uuid id PK
@@ -241,6 +318,14 @@ erDiagram
     uuid storage_key
     text status
   }
+  passages {
+    uuid owner_id FK
+    uuid bot_id FK
+    uuid version_id FK
+    int page
+    text content
+    vector embedding
+  }
   credit_batches {
     uuid id PK
     uuid owner_id FK
@@ -267,8 +352,12 @@ erDiagram
 - **Foreign keys include the owner.** PostgreSQL ignores row-level security when it checks foreign keys. Without `owner_id` in the key, an owner could link a document to another owner's bot.
 - **The API checks the token itself.** It does not trust the dashboard. It also requires that the second factor was used, so two-factor login stays required even if someone turns off the setting in Clerk.
 - **The app role cannot create credits or verify a website.** Those permissions are added in the stage that needs them.
-- **Swappable parts.** The model, vector store, file storage, queue and payments sit behind small interfaces in `packages/shared/src/ports.ts`. Only the fake model has an implementation today.
+- **Swappable parts.** The model, vector store, file storage, queue and payments sit behind small interfaces in `packages/shared/src/ports.ts`. The payment part has no implementation yet.
 - **A fake model for tests.** It returns the passage that shares the most words with the question. It is not AI, and no quality number will ever be based on it.
+- **A passage never crosses a page.** This makes the page number next to an answer always true.
+- **Three chances to say "I don't know".** No close passage, the model says so, or the answer contains a number or words that are not in its sources. The last check is plain code. It cannot catch a wrong meaning, such as a missing "not".
+- **No vector index.** Each bot has at most 20 documents, so PostgreSQL can compare every passage, and the result is exact.
+- **Ollama has no internet access.** Anyone who can reach Ollama can make it download from any address. A separate container downloads the models and stops.
 - **The widget loader is tiny.** An integrity hash works only for a file that never changes, so the parts that will change live in the iframe.
 - **A small migration runner** instead of a library: about 60 lines that are easy to explain.
 
@@ -276,7 +365,7 @@ erDiagram
 
 The threat model, with the status of each protection, is in [docs/security.md](docs/security.md). It is a self-review by the builder, not an independent audit.
 
-The main limits today: an integrity hash does not protect the iframe's own files, Docker base images are pinned by version and not by digest, and the API has no request limit yet.
+The main limits today: an integrity hash does not protect the iframe's own files, Docker base images are pinned by version and not by digest, and the limits are per owner only.
 
 ## Cost
 

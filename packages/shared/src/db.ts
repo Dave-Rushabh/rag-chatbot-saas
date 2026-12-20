@@ -27,23 +27,58 @@ export function createPool(connectionString: string): Pool {
  * The settings are local to the transaction (third argument `true`), so they cannot
  * leak to the next request that uses the same pooled connection.
  */
-export async function withOwner<T>(
+export function withOwner<T>(
   pool: Pool,
   clerkUserId: string,
   work: (client: DbClient, owner: Owner) => Promise<T>,
 ): Promise<T> {
+  return inTransaction(pool, async (client) => {
+    await client.query("SELECT set_config('app.clerk_user_id', $1, true)", [clerkUserId]);
+    const owner = await findOrCreateOwner(client, clerkUserId);
+    await setOwner(client, owner.id);
+    if (owner.isNew) await audit(client, owner.id, 'owner.created');
+    return work(client, { id: owner.id, createdAt: owner.createdAt });
+  });
+}
+
+/**
+ * The same protection, for code that already knows the owner's id: background jobs, and
+ * steps that follow withOwner. Never pass an id that came from a request.
+ */
+export function withOwnerId<T>(
+  pool: Pool,
+  ownerId: string,
+  work: (client: DbClient) => Promise<T>,
+): Promise<T> {
+  return inTransaction(pool, async (client) => {
+    await setOwner(client, ownerId);
+    return work(client);
+  });
+}
+
+/** Adds a line to the history. Details must not contain personal data. */
+export async function audit(
+  client: DbClient,
+  ownerId: string,
+  action: string,
+  details: Record<string, string | number> = {},
+): Promise<void> {
+  await client.query('INSERT INTO audit_log (owner_id, action, details) VALUES ($1, $2, $3)', [
+    ownerId,
+    action,
+    details,
+  ]);
+}
+
+async function setOwner(client: DbClient, ownerId: string) {
+  await client.query("SELECT set_config('app.owner_id', $1, true)", [ownerId]);
+}
+
+async function inTransaction<T>(pool: Pool, work: (client: DbClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query("SELECT set_config('app.clerk_user_id', $1, true)", [clerkUserId]);
-    const owner = await findOrCreateOwner(client, clerkUserId);
-    await client.query("SELECT set_config('app.owner_id', $1, true)", [owner.id]);
-    if (owner.isNew) {
-      await client.query("INSERT INTO audit_log (owner_id, action) VALUES ($1, 'owner.created')", [
-        owner.id,
-      ]);
-    }
-    const result = await work(client, { id: owner.id, createdAt: owner.createdAt });
+    const result = await work(client);
     await client.query('COMMIT');
     client.release();
     return result;

@@ -1,3 +1,4 @@
+import { modelEnv } from '@rag/shared';
 import { z } from 'zod';
 
 /**
@@ -20,11 +21,22 @@ const origin = z.string().refine((value) => {
   return url.origin === value && (url.protocol === 'https:' || (url.protocol === 'http:' && local));
 }, 'must be an exact https origin, or http://localhost with a port');
 
-export const apiEnv = z.object({
+export const apiEnv = modelEnv.extend({
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
   PORT: z.coerce.number().int().default(4000),
   APP_ORIGIN: origin,
+  FILES_DIR: z.string(),
+  /** Who may use the AI: addresses with commas between them. Empty means nobody. */
+  APPROVED_EMAILS: z
+    .string()
+    .default('')
+    .transform((list) =>
+      list
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean),
+    ),
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z
     .string({ error: 'is missing. See "Set up Clerk" in README.md' })
     .transform((key, context) => {

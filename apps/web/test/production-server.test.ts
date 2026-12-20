@@ -74,6 +74,26 @@ test('the dashboard sends a signed-out visitor to sign in', async () => {
   }
 });
 
+test('the owner routes refuse other websites and signed-out visitors', async () => {
+  const id = '00000000-0000-4000-8000-000000000000';
+  for (const [method, path] of [
+    ['GET', '/api/owner/documents'],
+    ['POST', '/api/owner/documents'],
+    ['DELETE', `/api/owner/documents/${id}`],
+    ['POST', '/api/owner/questions'],
+  ] as const) {
+    const send = (site?: string) =>
+      fetch(url + path, { method, headers: site ? { 'Sec-Fetch-Site': site } : {} });
+    for (const site of [undefined, 'cross-site', 'same-site', 'none']) {
+      expect(await (await send(site)).json()).toEqual({ error: 'wrong_origin' });
+    }
+    const signedOut = await send('same-origin');
+    expect([signedOut.status, await signedOut.json()]).toEqual([401, { error: 'not_signed_in' }]);
+  }
+  const path = await fetch(`${url}/api/owner/documents/..%2Fme`, { method: 'DELETE' });
+  expect(path.status).toBe(404);
+});
+
 test('the account request handles each API answer', async () => {
   let status = 200;
   let sent: string | undefined;

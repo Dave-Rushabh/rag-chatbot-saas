@@ -14,6 +14,7 @@ const settings = {
   DATABASE_URL: 'postgres://app:app@localhost:1/none',
   REDIS_URL: 'redis://localhost:1',
   APP_ORIGIN: 'http://localhost:3000',
+  FILES_DIR: '/tmp/unused',
 };
 const run = (env: Record<string, string>) =>
   spawnSync(process.execPath, [`${dist}main.js`], { env, encoding: 'utf8', timeout: 10_000 });
