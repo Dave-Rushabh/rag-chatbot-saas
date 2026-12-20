@@ -1,0 +1,35 @@
+name: Load test
+
+# 100 visitors at once against the real containers with a fake model. It takes about 8 minutes,
+# so it runs only when the load test itself changes, or by hand.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - load/**
+      - .github/workflows/load-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load:
+    name: 100 visitors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: ./load/run.sh
+      - name: Show logs after a failure
+        if: failure()
+        run: docker compose logs --tail 60

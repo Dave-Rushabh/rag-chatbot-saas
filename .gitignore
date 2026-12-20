@@ -10,3 +10,5 @@ next-env.d.ts
 *.pem
 *.key
 .DS_Store
+load/.target.json
+load/.result.json

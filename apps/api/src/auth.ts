@@ -7,6 +7,7 @@ import { ApiError } from './errors.js';
  *
  * The API does not trust the dashboard. It checks Clerk's session token itself:
  *   - signature, using Clerk's public keys
+ *   - kind ("cat"): a login session, not another kind of token that Clerk also signs
  *   - issuer: our own Clerk instance and no other
  *   - expiry
  *   - allowed origin ("azp"): the token was made for our dashboard
@@ -30,10 +31,16 @@ export interface OwnerSession {
   secondFactorAge: number;
 }
 
+/**
+ * Clerk signs other tokens with the same key, for example from custom JWT templates. This mark
+ * in the header means "session token". Clerk's own library checks the same value.
+ */
+const SESSION_TOKEN = 'cl_B7d4PD111AAA';
+
 const notSignedIn = () => new ApiError(401, 'not_signed_in');
 
 export async function verifyOwnerToken(token: string, options: AuthOptions): Promise<OwnerSession> {
-  const { payload } = await jwtVerify(token, options.keys, {
+  const { payload, protectedHeader } = await jwtVerify(token, options.keys, {
     issuer: options.issuer,
     algorithms: ['RS256'],
     requiredClaims: ['sub', 'exp', 'iat', 'sid'],
@@ -48,7 +55,7 @@ export async function verifyOwnerToken(token: string, options: AuthOptions): Pro
 
   const { azp, sts, fva, sub, v, email, email_verified: emailVerified } = payload;
   // Older token versions have no session status, so we could not see a pending task.
-  if (v !== 2 || !sub) throw notSignedIn();
+  if (v !== 2 || !sub || protectedHeader['cat'] !== SESSION_TOKEN) throw notSignedIn();
   if (typeof azp !== 'string' || !options.allowedOrigins.includes(azp)) throw notSignedIn();
   if (sts !== undefined && sts !== 'active') throw new ApiError(403, 'session_pending');
   // fva = [minutes since first factor, minutes since second factor]. -1 means never.
@@ -59,7 +66,7 @@ export async function verifyOwnerToken(token: string, options: AuthOptions): Pro
 
   // Custom claims from "Customize session token" in Clerk. Missing claims mean not approved.
   const approved =
-    emailVerified === true &&
+    (emailVerified === true || emailVerified === 'true') && // signed by Clerk in both cases
     typeof email === 'string' &&
     options.approvedEmails.includes(email.toLowerCase());
   return { clerkUserId: sub, approved, secondFactorAge };

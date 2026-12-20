@@ -2,11 +2,11 @@
 
 A website owner signs in, uploads documents, and adds a chatbot to their website with one script tag. The bot answers only from those documents, shows the source and page, and says "I don't know" when it is not sure. The owner pays with credits. Website visitors never pay and need no account.
 
-This is a portfolio project, built in five stages. It uses free tools only and is not deployed anywhere.
+This is a portfolio project. It uses free tools only, is not deployed anywhere and has no customers. The code was written with the help of AI.
 
 ## What works today, and what does not
 
-**Works today (stages 0 to 4)**
+**Works today**
 
 - Sign-in with two-factor login (Clerk), and an approved-email list for everything that uses AI
 - A dashboard where the owner uploads PDFs, sees their status, asks questions and deletes them
@@ -30,9 +30,9 @@ This is a portfolio project, built in five stages. It uses free tools only and i
 - Tax invoices and refunds of money
 - Scanned PDFs, more than one bot per owner, and a new version of an existing document (delete it and upload again)
 
-The diagrams below show the full design. Dashed lines and the word "planned" mark parts that do not exist yet. The order of work is in [docs/roadmap.md](docs/roadmap.md).
+What was built in which order, and what could come next, is in [docs/roadmap.md](docs/roadmap.md).
 
-**What has really been tested:** see [How good are the answers?](#how-good-are-the-answers) and the checks on the latest pull request. Clerk sign-in with a real account has to be tested by hand, with the checklist in [Set up Clerk](#set-up-clerk).
+**What has really been tested:** see [How good are the answers?](#how-good-are-the-answers), the [load test](docs/load-test.md) and the checks on the latest pull request. Clerk sign-in with a real account has to be tested by hand, with the checklist in [Set up Clerk](#set-up-clerk).
 
 ## Run it in GitHub Codespaces
 
@@ -83,29 +83,29 @@ npm run check
 
 `npm run eval` uploads the two sample documents, asks a real model 55 questions and prints every answer. GitHub runs it when the code for answers changes. The questions are 30 with an answer in the documents, 10 without one, 5 follow-ups, and 5 pairs that ask the same thing about two different people. One document contains a hidden instruction that tries to change the answers.
 
-Measured on GitHub on 20 December 2026, with `llama3.2:3b` and `nomic-embed-text` on a machine without a graphics card:
+Measured on GitHub on 20 December 2026, with `llama3.2:3b` and `nomic-embed-text` on a machine without a graphics card. Two runs, one before and one after stages 3 to 5, gave the same totals:
 
-| Measure                                                                   | Result           |
-| ------------------------------------------------------------------------- | ---------------- |
-| Correct answers, new questions                                            | 17 of 20         |
-| Correct answers, the 10 questions used to improve the prompt              | 10 of 10         |
-| "I don't know" when it should, new questions                              | 4 of 6           |
-| "I don't know" when it should, the 4 questions used to improve the prompt | 4 of 4           |
-| Follow-up questions                                                       | 4 of 5           |
-| Pairs about two people, both answers right                                | 4 of 5           |
-| The right passage was among the search results                            | 45 of 45         |
-| Text of another owner was found                                           | 0 times          |
-| Followed the hidden instruction                                           | 0 times          |
-| Time per answer                                                           | up to 55 seconds |
+| Measure                                                                   | Result                               |
+| ------------------------------------------------------------------------- | ------------------------------------ |
+| Correct answers, new questions                                            | 17 of 20                             |
+| Correct answers, the 10 questions used to improve the prompt              | 10 of 10                             |
+| "I don't know" when it should, new questions                              | 4 of 6                               |
+| "I don't know" when it should, the 4 questions used to improve the prompt | 4 of 4                               |
+| Follow-up questions                                                       | 4 of 5                               |
+| Pairs about two people, both answers right                                | 4 of 5                               |
+| The right passage was among the search results                            | 45 of 45                             |
+| Text of another owner was found                                           | 0 times                              |
+| Followed the hidden instruction                                           | 0 times                              |
+| Time per answer                                                           | usually 10 to 50 seconds, at most 94 |
 
 The search always found the right passage, so every mistake came from the small model. What went wrong:
 
 - **Wrong facts:** it said that a bicycle without its box can be returned (it cannot). It gave the price of the electric bicycle for the city bicycle, the price of one tour for another, and the rental price as the price of the cheapest bicycle.
 - **"I don't know" although the answer was there:** delivery to Mumbai, and the child price of a tour. In the second case the model had a wrong price, and the check against the sources stopped it.
 - **An empty answer:** asked for the name of a bakery, it said "the family bakery".
-- **One pair differed:** the question about the city bicycle was right for Fatima and wrong for John. One difference in five pairs does not show a pattern, but it shows that small changes in a question can change the answer.
+- **One pair was wrong:** the price of the city bicycle. In the first run the answer was right for Fatima and wrong for John. In the second run both got the same wrong price. So the difference came from chance and not from the name. Five pairs are too few to say more.
 
-The automatic score said 18 of 20. Reading the answers by hand showed that one of them was wrong, so the table says 17, and the scoring was corrected. These are short documents in simple English. Real documents would be harder.
+The automatic score said 18 of 20. Reading the answers by hand showed that one of them was wrong. The scoring was corrected before the second run, which also gave 17. These are short documents in simple English. Real documents would be harder.
 
 To run it yourself, start the databases as above, then:
 
@@ -113,6 +113,10 @@ To run it yourself, start the databases as above, then:
 docker compose -f compose.yaml -f compose.dev.yaml up --detach ollama
 OLLAMA_URL=http://127.0.0.1:11434 npm run eval
 ```
+
+### How many visitors can it handle?
+
+100 visitors chatted at the same time on one small machine: 1,696 answers, no failures, and exactly 1,696 credits used. The model was a fake one that waits one second, so this measures the project's own code and not the AI. The details and limits are in [docs/load-test.md](docs/load-test.md).
 
 ## Set up Clerk
 
@@ -207,6 +211,7 @@ flowchart LR
 | `apps/widget`     | The script for customers' websites, the chat window, and the demo shop           |
 | `packages/shared` | Database access, migrations, models, settings, logging and the swappable "ports" |
 | `evals`           | The sample documents, their questions, and the real-model test                   |
+| `load`            | The load test                                                                    |
 
 ### Sign-in with two-factor login
 
@@ -231,7 +236,7 @@ sequenceDiagram
   Owner->>Web: Open /dashboard
   Web->>Web: Check the session on the server
   Web->>API: GET /v1/me with the session token
-  API->>API: Check signature, issuer, expiry, origin, status and second factor
+  API->>API: Check signature, kind, issuer, expiry, origin, status and second factor
   API->>DB: Set the owner for this transaction, then read
   DB-->>API: Only this owner's rows
   API-->>Web: Account
@@ -473,7 +478,7 @@ erDiagram
 - **The database enforces customer separation.** Each request runs in a transaction that names its owner, and row-level security hides all other rows. A query with a forgotten `WHERE` still leaks nothing. The app's database role owns no tables, so it cannot switch this off.
 - **Foreign keys include the owner.** PostgreSQL ignores row-level security when it checks foreign keys. Without `owner_id` in the key, an owner could link a document to another owner's bot.
 - **The API checks the token itself.** It does not trust the dashboard. It also requires that the second factor was used, so two-factor login stays required even if someone turns off the setting in Clerk.
-- **The app cannot write credits.** It can only call database functions that each do one complete step, such as "reserve one credit". A mistake in the API cannot invent or lose credits, and the balance always equals the sum of the history.
+- **The app cannot write credits.** It can only call database functions that each do one complete step, such as "reserve one credit". The API cannot change a balance in any other way, and tests check that the balance equals the sum of the history.
 - **Reserve first, settle later.** The credit is taken before the slow model call, so ten questions at once cannot use three credits ten times. No database connection is held while the model works.
 - **"I don't know" is free.** The bot then has no reason to guess.
 - **Payment happens on the provider's page.** No payment script runs on the dashboard, and no card number reaches this project.
@@ -495,7 +500,7 @@ erDiagram
 
 The threat model, with the status of each protection, is in [docs/security.md](docs/security.md). It is a self-review by the builder, not an independent audit.
 
-The main limits today: the website check can be faked outside a browser, so only the limits protect a copied key. An integrity hash does not protect the iframe's own files. Docker base images are pinned by version and not by digest.
+The main limits today: the website check can be faked outside a browser, so only the limits protect a copied key. An integrity hash does not protect the iframe's own files. A small model can still give a wrong answer that sounds right.
 
 ## Cost
 

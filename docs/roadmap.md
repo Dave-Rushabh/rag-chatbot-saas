@@ -1,6 +1,6 @@
 # Roadmap
 
-Stages 0 to 4 are built. The stages below them do not exist yet.
+All five stages are built.
 
 ## Done: stage 0, the setup
 
@@ -24,14 +24,13 @@ The goal was that a repeated payment message adds credits only once. Tests cover
 
 Left for later: warnings by email, tax invoices and refunds of money.
 
-## Stage 5: load test, video and final README
+## Done: stage 5, load test, video script, final README
 
-- k6 load test with 50 to 100 visitors against the fake model, with the measured result
-- Script for the demo video
-- Docker base images pinned by digest
-- Final README
+The result is in [load-test.md](load-test.md), and the script for the video is in [demo-script.md](demo-script.md). Recording the video is still to do.
 
 ## Possible later work
 
+- **A better model.** The search finds the right passage, but the small model makes mistakes. Try a larger one first, and compare the scores.
+- **Before real customers:** a paid Clerk plan, hosting, live payments with tax invoices, an independent security review, and backups.
 - **Amazon Bedrock adapter**, tested only with mocks and described that way.
 - **S3 and SQS adapters, tested with LocalStack.** They would fit behind `FileStore` and `JobQueue`. Current LocalStack versions need an account and a token, so this would stay optional and outside the automatic checks.

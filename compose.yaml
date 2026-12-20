@@ -11,6 +11,7 @@ x-app: &app
 
 x-models: &models
   MODEL_PROVIDER: ${MODEL_PROVIDER:-ollama}
+  FAKE_MODEL_DELAY_MS: ${FAKE_MODEL_DELAY_MS:-0}
   CHAT_MODEL: ${CHAT_MODEL:-llama3.2:3b}
   EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
 
@@ -152,7 +153,7 @@ services:
       postgres: { condition: service_healthy }
 
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
     restart: unless-stopped
     environment:
       POSTGRES_DB: rag
@@ -171,7 +172,7 @@ services:
       retries: 12
 
   redis:
-    image: redis:7.4-alpine
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     user: redis
     environment:
@@ -196,7 +197,7 @@ services:
   # It has no internet access: the worker can talk to it, and Ollama can be asked to download
   # from any address, which would be a way out for a hacked PDF reader.
   ollama:
-    image: ollama/ollama:0.40.25
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     profiles: [ollama]
     restart: unless-stopped
     security_opt: ['no-new-privileges:true']
@@ -213,7 +214,7 @@ services:
   # Downloads the two models on the first start (about 2.3 GB), then stops. Only this
   # container has internet access, and no other container can reach it.
   ollama-pull:
-    image: ollama/ollama:0.40.25
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     profiles: [ollama]
     entrypoint: ['/bin/sh', '-c']
     command:

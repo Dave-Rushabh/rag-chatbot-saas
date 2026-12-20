@@ -16,7 +16,7 @@
     "lint": "npm run build:shared && eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present && tsc -p evals/tsconfig.json",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present && tsc -p evals/tsconfig.json && tsc -p load/tsconfig.json",
     "test": "npm run build:shared && npm run test --workspaces --if-present",
     "test:browser": "npm run test:browser -w apps/widget",
     "check": "npm run format:check && npm run typecheck && npm run lint && npm test",
@@ -26,7 +26,8 @@
     "logs": "docker compose logs --follow --tail 100",
     "db:up": "npm run env:init && docker compose -f compose.yaml -f compose.dev.yaml up --detach --wait postgres redis",
     "sample": "tsx evals/make-sample.ts",
-    "eval": "npm run build:shared && vitest run --config evals/vitest.config.ts"
+    "eval": "npm run build:shared && vitest run --config evals/vitest.config.ts",
+    "load": "./load/run.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -42,6 +43,7 @@
     "typescript-eslint": "8.76.0",
     "vite": "8.4.4",
     "vitest": "5.1.2",
-    "@rag/shared": "0.0.0"
+    "@rag/shared": "0.0.0",
+    "pg": "8.23.1"
   }
 }

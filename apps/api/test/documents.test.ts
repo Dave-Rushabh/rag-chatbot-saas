@@ -129,7 +129,8 @@ test('from upload to answer, and only for the owner', async () => {
 test.each([
   ['not on the list', { email: 'someone@example.com' }],
   ['not verified', { email_verified: false }],
-  ['verified only as text', { email_verified: 'true' }],
+  ['not verified, as text', { email_verified: 'false' }],
+  ['without the second claim', { email_verified: undefined }],
   ['missing', { email: undefined }],
 ])('an owner whose email is %s cannot use the AI', async (_name, claims) => {
   expect((await upload(claims, makePdf([['x']]))).body).toEqual({ error: 'not_approved' });
