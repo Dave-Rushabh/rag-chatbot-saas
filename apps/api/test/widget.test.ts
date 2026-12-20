@@ -22,6 +22,7 @@ import { processDocument } from '../../worker/src/process-document.js';
 import { createApp, type AppOptions } from '../src/app.js';
 import { FakePayments } from '../src/payments.js';
 import { createRateLimiter } from '../src/rate-limit.js';
+import { networkOf } from '../src/visitor.js';
 import { normalizeOrigin } from '../src/widget-settings.js';
 import { createSignInStub } from './sign-in-stub.js';
 
@@ -213,6 +214,28 @@ test('a visitor token is refused when it is changed, expired or of another kind'
   // And the other way round: a visitor is never an owner.
   const asOwner = await request(app).get('/v1/me').set('Authorization', `Bearer ${good}`);
   expect(asOwner.status).toBe(401);
+});
+
+test('a visitor token works only in the network where it was made', async () => {
+  const shop = await makeShop();
+  const from = (address: string, path: string, body: object, token = '') =>
+    request(app)
+      .post(`/visitor/${path}`)
+      .set('X-Visitor-Address', address)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+  const started = await from('198.51.100.7', 'sessions', { key: shop.key, site: SITE });
+  const { token } = started.body as { token: string };
+  const question = { question: 'Are you open?' };
+  expect((await from('198.51.100.200', 'questions', question, token)).status).toBe(200);
+  const moved = await from('203.0.113.9', 'questions', question, token);
+  expect([moved.status, moved.body]).toEqual([401, { error: 'session_ended' }]);
+  expect((await visit('questions', question, token)).status).toBe(401); // no address at all
+
+  expect(networkOf('2001:DB8::1')).toBe('2001:db8:0:0');
+  expect(networkOf('2001:0db8:0:0:9:8:7:6')).toBe('2001:db8:0:0');
+  expect(networkOf('::1')).toBe('0:0:0:0');
+  expect(networkOf('2001:db8:1:2::')).toBe('2001:db8:1:2');
 });
 
 test("a visitor's answers come only from the bot of the key", async () => {

@@ -33,15 +33,18 @@ import current from '../releases/current.json';
  */
 process.env['LOG_LEVEL'] = 'silent';
 const OWNER = 'user_shop';
+const COMPETITOR = 'user_competitor';
 const ATTACK = '<img src=x onerror="window.hacked=1">';
 
 let db: Awaited<ReturnType<typeof createTestDatabase>>;
 let folder: string;
 let browser: Browser;
 let customerOrigin: string;
+let competitorOrigin: string;
 let widgetOrigin: string;
 let key = '';
 let pageKey = '';
+let competitorKey = '';
 let changeFile = false;
 const servers: Server[] = [];
 
@@ -55,16 +58,32 @@ beforeAll(async () => {
   db = await createTestDatabase();
   folder = await mkdtemp(join(tmpdir(), 'widget-browser-'));
 
-  const customer = createServer((_req, res) => {
+  const scriptTag = () =>
+    `<script src="${widgetOrigin}/widget/${current.version}/loader.js"
+      integrity="${current.integrity}" crossorigin="anonymous" data-bot="${pageKey}" defer></script>`;
+  const customer = createServer((req, res) => {
+    if (req.url === '/inside') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(`<!doctype html><title>Inside</title><body><iframe src="/"></iframe></body>`);
+      return;
+    }
     // The strict policy of a careful customer: they allow our origin, twice.
     const policy = `default-src 'none'; script-src ${widgetOrigin}; frame-src ${widgetOrigin}`;
     res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': policy });
     res.end(`<!doctype html><title>Customer shop</title><body><p>Shop</p>
-      <script src="${widgetOrigin}/widget/${current.version}/loader.js"
-        integrity="${current.integrity}" crossorigin="anonymous" data-bot="${pageKey}" defer></script>
+      ${scriptTag()}
       </body>`);
   });
   customerOrigin = await listen(customer, 'localhost');
+
+  // Another seller, with a verified website of their own. "/" has the copied script tag, and
+  // "/framed" shows the whole website of the first seller.
+  const competitor = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    const body = req.url === '/framed' ? `<iframe src="${customerOrigin}"></iframe>` : scriptTag();
+    res.end(`<!doctype html><title>Competitor</title><body>${body}</body>`);
+  });
+  competitorOrigin = await listen(competitor, 'localhost');
 
   const jobs: DocumentJob[] = [];
   const options: AppOptions = {
@@ -84,7 +103,7 @@ beforeAll(async () => {
     model: new FakeChatModel(),
     embedder: new FakeEmbedder(),
     payments: new FakePayments(),
-    devSites: [customerOrigin],
+    devSites: [customerOrigin, competitorOrigin],
     tokenSecret: new Uint8Array(32).fill(7),
   };
   const apiUrl = await listen(createServer(createApp(options)), '127.0.0.1');
@@ -113,6 +132,12 @@ beforeAll(async () => {
   const { sites, keys } = await readWidget(db.pool, OWNER);
   await verifySite(options, OWNER, sites[0]?.id ?? '');
   key = (keys[0] as { publicKey: string }).publicKey;
+
+  await addSite(options, COMPETITOR, competitorOrigin);
+  await addKey(db.pool, COMPETITOR);
+  const other = await readWidget(db.pool, COMPETITOR);
+  await verifySite(options, COMPETITOR, other.sites[0]?.id ?? '');
+  competitorKey = (other.keys[0] as { publicKey: string }).publicKey;
   browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
 });
 afterAll(async () => {
@@ -224,6 +249,42 @@ test('the browser refuses to show the chat on a website that is not verified', a
     client.query("UPDATE allowed_sites SET status = 'verified'"),
   );
   await page.close();
+});
+
+/** Opens an address, waits for the chat's iframe, and tells whether the chat became visible. */
+async function chatAppears(address: string): Promise<boolean> {
+  const page = await browser.newPage();
+  const answered = page.waitForResponse((reply) => reply.url().includes('/frame?'));
+  await page.goto(address);
+  await answered;
+  await page.waitForTimeout(700);
+  const states = await Promise.all(
+    page
+      .frames()
+      .filter((frame) => !frame.url().startsWith(widgetOrigin))
+      .map((frame) =>
+        frame
+          .evaluate(
+            () => document.querySelector<HTMLElement>('iframe[title="Chat"]')?.style.visibility,
+          )
+          .catch(() => undefined),
+      ),
+  );
+  expect(states.filter(Boolean)).toHaveLength(1); // the loader did run
+  await page.close();
+  return states.includes('visible');
+}
+
+test('another seller cannot use a copied script tag, also not on their own verified website', async () => {
+  expect(await chatAppears(`${competitorOrigin}/`)).toBe(false);
+  pageKey = competitorKey; // with their own key, the same page works
+  expect(await chatAppears(`${competitorOrigin}/`)).toBe(true);
+});
+
+test('the chat does not appear when the website is inside an iframe', async () => {
+  expect(await chatAppears(`${customerOrigin}/`)).toBe(true);
+  expect(await chatAppears(`${competitorOrigin}/framed`)).toBe(false);
+  expect(await chatAppears(`${customerOrigin}/inside`)).toBe(false);
 });
 
 test('messages from the customer page itself are ignored', async () => {

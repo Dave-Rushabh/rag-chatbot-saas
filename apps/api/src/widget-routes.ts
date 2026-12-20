@@ -142,7 +142,7 @@ export function createVisitorRouter(options: VisitorServices & AnswerServices): 
   });
 
   router.post('/visitor/questions', express.json({ limit: '32kb' }), async (req, res) => {
-    const visitor = await readVisitor(options, req.get('authorization'));
+    const visitor = await readVisitor(options, req.get('authorization'), addressOf(req));
     const body = questionBody.safeParse(req.body);
     if (!body.success) throw new ApiError(400, 'bad_question');
     await countQuestion(options, visitor, addressOf(req));
@@ -160,7 +160,7 @@ export function createVisitorRouter(options: VisitorServices & AnswerServices): 
   });
 
   router.post('/visitor/replies/:id/rating', json, async (req, res) => {
-    const visitor = await readVisitor(options, req.get('authorization'));
+    const visitor = await readVisitor(options, req.get('authorization'), addressOf(req));
     const body = z.strictObject({ helpful: z.boolean() }).safeParse(req.body);
     if (!body.success) throw new ApiError(400, 'bad_request');
     await rateReply(pool, visitor, idOf(req), body.data.helpful);
@@ -169,7 +169,7 @@ export function createVisitorRouter(options: VisitorServices & AnswerServices): 
 
   // Shown when the bot has no credits.
   router.post('/visitor/messages', json, async (req, res) => {
-    const visitor = await readVisitor(options, req.get('authorization'));
+    const visitor = await readVisitor(options, req.get('authorization'), addressOf(req));
     const body = z
       .strictObject({ email: z.email().max(254), message: z.string().trim().min(1).max(2000) })
       .safeParse(req.body);

@@ -97,13 +97,18 @@ export function createWidgetServer(options: WidgetServerOptions) {
     // disabled version stops here.
     const known = typeof version === 'string' && loaders.has(version);
     const sites = known && typeof bot === 'string' ? await sitesOf(options.apiUrl, bot) : [];
-    if (sites.length === 0) {
+    // The browser names the website around the chat. A page cannot change that header, so a
+    // copied script tag gets nothing here. A program can fake it: see docs/security.md.
+    const around = req.get('referer') ?? '';
+    const isOurs = URL.canParse(around) && sites.includes(new URL(around).origin);
+    if (!isOurs || req.get('sec-fetch-dest') !== 'iframe') {
       res.status(403).type('text/plain').send('The chat is not available.');
       return;
     }
     res.set({
       'Cache-Control': 'no-store',
-      // The browser shows the chat only on these websites.
+      // The second check, by the browser. Every page around the chat must be on this list, so
+      // another website cannot put the owner's whole page in an iframe either.
       'Content-Security-Policy': [
         "default-src 'none'",
         "script-src 'self'",

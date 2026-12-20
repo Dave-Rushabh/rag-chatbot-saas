@@ -43,8 +43,12 @@ afterAll(() => {
 });
 
 const KEY = `pub_${'a'.repeat(32)}`;
-const frame = (base: string, query = `bot=${KEY}&v=${current.version}`) =>
-  fetch(`${base}/frame?${query}`);
+const SHOP = { referer: 'https://shop.example.com/', 'sec-fetch-dest': 'iframe' };
+const frame = (
+  base: string,
+  query = `bot=${KEY}&v=${current.version}`,
+  headers: Record<string, string> = SHOP,
+) => fetch(`${base}/frame?${query}`, { headers });
 
 test('a released loader can be loaded by any website and never changes', async () => {
   const reply = await fetch(`${url}/widget/${current.version}/loader.js`);
@@ -62,14 +66,34 @@ test('the browser is told to show the chat only on verified websites', async () 
   expect(policy).toContain("script-src 'self'");
   expect(policy).not.toContain('unsafe');
 
-  sites = ['https://ok.example.com', "https://x.example; script-src 'unsafe-inline'", '*'];
+  sites = ['https://shop.example.com', "https://x.example; script-src 'unsafe-inline'", '*'];
   const checked = (await frame(url)).headers.get('content-security-policy') ?? '';
-  expect(checked.endsWith('frame-ancestors https://ok.example.com')).toBe(true);
+  expect(checked.endsWith('frame-ancestors https://shop.example.com')).toBe(true);
   sites = [];
   const refused = await frame(url);
   expect(refused.status).toBe(403);
   expect(refused.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
   sites = ['https://shop.example.com'];
+});
+
+test('the chat page is not even sent to another website', async () => {
+  for (const referer of [
+    'https://competitor.example/',
+    'https://shop.example.com.competitor.example/',
+    'https://competitor.example/?https://shop.example.com',
+    'http://shop.example.com/',
+    'null',
+    '',
+  ]) {
+    const reply = await frame(url, undefined, { ...SHOP, referer });
+    expect([referer, reply.status]).toEqual([referer, 403]);
+    expect(await reply.text()).not.toContain('<');
+  }
+  const { referer } = SHOP;
+  expect((await frame(url, undefined, { referer })).status).toBe(403);
+  const opened = { referer, 'sec-fetch-dest': 'document' };
+  expect((await frame(url, undefined, opened)).status).toBe(403);
+  expect((await frame(url)).status).toBe(200);
 });
 
 test('a disabled version stops, also for browsers that still have the loader', async () => {
