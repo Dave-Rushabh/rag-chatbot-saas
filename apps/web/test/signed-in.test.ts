@@ -1,94 +1,20 @@
-import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from 'jose';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import type { JWTPayload } from 'jose';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { startSignedIn, type Received } from './start-signed-in';
 
-/**
- * Runs the real production server with Clerk's real library, signed in. The tokens are made
- * here. CLERK_API_URL points Clerk's library to a stand-in that gives out this test's own
- * public key. Clerk's website is not used.
- */
-const file = fileURLToPath(new URL('../.next/standalone/apps/web/server.js', import.meta.url));
-const url = 'http://localhost:3189';
 const ID = '00000000-0000-4000-8000-000000000000';
-
-let web: ChildProcess;
-let api: Server;
-let sign: (claims?: JWTPayload) => Promise<string>;
-let received: {
-  method: string;
-  url: string;
-  headers: NodeJS.Dict<string | string[]>;
-  body: Buffer;
-}[];
+let server: Awaited<ReturnType<typeof startSignedIn>>;
+let received: Received[];
 let answer: { status: number; body?: object };
 
 beforeAll(async () => {
-  const { publicKey, privateKey } = await generateKeyPair('RS256');
-  const key = { ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256', use: 'sig' };
-  sign = (claims = {}) => {
-    const now = Math.floor(Date.now() / 1000);
-    return new SignJWT({
-      iss: 'https://stub.clerk.accounts.dev',
-      sub: 'user_asha',
-      sid: 'sess_1',
-      azp: url,
-      v: 2,
-      sts: 'active',
-      fva: [1, 1],
-      iat: now - 5,
-      nbf: now - 10,
-      exp: now + 60,
-      ...claims,
-    })
-      .setProtectedHeader({ alg: 'RS256', kid: 'test', typ: 'JWT', cat: 'cl_B7d4PD111AAA' })
-      .sign(privateKey);
-  };
-  api = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      if (req.url === '/v1/jwks') {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ keys: [key] }));
-        return;
-      }
-      received.push({
-        method: req.method ?? '',
-        url: req.url ?? '',
-        headers: req.headers,
-        body: Buffer.concat(chunks),
-      });
-      res.writeHead(answer.status, { 'content-type': 'application/json' });
-      res.end(answer.body ? JSON.stringify(answer.body) : undefined);
-    });
+  server = await startSignedIn(3189, (request) => {
+    received.push(request);
+    return answer;
   });
-  await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
-  const apiUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-  web = spawn(process.execPath, [file], {
-    stdio: 'ignore',
-    env: {
-      PATH: process.env['PATH'] ?? '',
-      NODE_ENV: 'production',
-      HOSTNAME: 'localhost',
-      PORT: '3189',
-      APP_ORIGIN: url,
-      WIDGET_ORIGIN: 'http://localhost:3002',
-      API_URL: apiUrl,
-      CLERK_API_URL: apiUrl,
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from('stub.clerk.accounts.dev$').toString('base64')}`,
-      CLERK_SECRET_KEY: 'sk_test_not_a_real_key',
-    },
-  });
-  await vi.waitFor(async () => {
-    expect((await fetch(`${url}/api/health`)).status).toBe(200);
-  }, 30_000);
 });
 afterAll(() => {
-  web.kill();
-  api.close();
+  server.stop();
 });
 beforeEach(() => {
   received = [];
@@ -96,12 +22,12 @@ beforeEach(() => {
 });
 
 async function send(path: string, claims?: JWTPayload, init: RequestInit = {}) {
-  const now = Math.floor(Date.now() / 1000);
-  return fetch(url + path, {
+  const cookies = Object.entries(await server.cookies(claims));
+  return fetch(server.url + path, {
     redirect: 'manual',
     ...init,
     headers: {
-      cookie: `__session=${await sign(claims)}; __client_uat=${now - 60}; __clerk_db_jwt=dvb_test`,
+      cookie: cookies.map(([name, value]) => `${name}=${value}`).join('; '),
       'sec-fetch-site': 'same-origin',
       ...(init.headers as Record<string, string> | undefined),
     },

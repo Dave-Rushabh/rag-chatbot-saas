@@ -1,9 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { loadAccount } from '../src/lib/account';
+import { EXAMPLE_PLANS } from '../src/lib/example-plans';
 
 // "npm test" builds first. These tests run the same server file as the Docker image.
 const server = fileURLToPath(new URL('../.next/standalone/apps/web/server.js', import.meta.url));
@@ -57,6 +59,16 @@ test('the public page opens without sign-in and has a strict security policy', a
   expect(policy).toContain("frame-ancestors 'none'");
   const scripts = /script-src ([^;]*)/.exec(policy)?.[1];
   expect(scripts).not.toContain("'unsafe-eval'");
+});
+
+test('the prices on the public page are the plans in the database', () => {
+  const sql = readFileSync(
+    new URL('../../../packages/shared/migrations/0005_credits.sql', import.meta.url),
+    'utf8',
+  );
+  for (const { name, credits, days, rupees } of EXAMPLE_PLANS) {
+    expect(sql).toContain(`'${name}', ${rupees * 100}, ${credits}, ${days})`);
+  }
 });
 
 test('the dashboard sends a signed-out visitor to sign in', async () => {

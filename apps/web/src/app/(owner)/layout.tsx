@@ -10,6 +10,7 @@ export default function OwnerLayout({ children }: { children: ReactNode }) {
       signUpUrl="/sign-up"
       signInFallbackRedirectUrl="/dashboard"
       signUpFallbackRedirectUrl="/dashboard"
+      appearance={{ variables: { colorPrimary: '#161616', borderRadius: '0.75rem' } }}
       taskUrls={{ 'setup-mfa': '/session-tasks/setup-mfa' }}
     >
       {children}

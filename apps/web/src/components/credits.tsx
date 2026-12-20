@@ -3,8 +3,9 @@
 import { useReverification } from '@clerk/nextjs';
 import { useCallback, useEffect, useState } from 'react';
 import { problemOf, send } from '../lib/request';
+import { CreditsCard, day, number } from './credits-card';
 
-interface CreditsInfo {
+export interface CreditsInfo {
   available: number;
   usedToday: number;
   usedThisMonth: number;
@@ -16,21 +17,12 @@ interface CreditsInfo {
   provider: 'fake' | 'razorpay';
 }
 
-const WARNINGS: Record<string, string> = {
-  empty: 'You have no credits left. Visitors now see a contact form instead of answers.',
-  low: 'Less than 20% of your credits are left.',
-  expiring: 'Some of your credits expire within 7 days.',
-};
 const rupees = (paise: number) =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     maximumFractionDigits: 0,
   }).format(paise / 100);
-const day = (date: string) =>
-  new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date));
-const number = new Intl.NumberFormat('en-IN');
-
 export function Credits() {
   const [info, setInfo] = useState<CreditsInfo | null>(null);
   const [message, setMessage] = useState('');
@@ -73,89 +65,81 @@ export function Credits() {
   }
 
   return (
-    <section aria-labelledby="credits-title">
-      <h2 id="credits-title">Credits</h2>
-      {info.warnings.map((warning) => (
-        <p key={warning} className="message">
-          {WARNINGS[warning]}
-        </p>
-      ))}
-      <dl>
-        <dt>Left</dt>
-        <dd>
-          <strong>{number.format(info.available)}</strong>
-        </dd>
-        <dt>Used today</dt>
-        <dd>{number.format(info.usedToday)}</dd>
-        <dt>Used this month</dt>
-        <dd>{number.format(info.usedThisMonth)}</dd>
-        <dt>Enough for</dt>
-        <dd>
-          {info.daysLeft === null
-            ? 'No use in the last 7 days'
-            : `About ${number.format(info.daysLeft)} days, at the speed of the last 7 days`}
-        </dd>
-      </dl>
-      <p className="muted">
+    <div className="cards">
+      <CreditsCard info={info} />
+      <p>
         One answer to a visitor costs one credit. &quot;I don&apos;t know&quot; and your own tests
-        are free. Days are counted in UTC.
+        are free.
       </p>
-      <ul className="list">
-        {info.batches.map((batch, index) => (
-          <li key={index}>
-            <div>
-              {number.format(batch.remaining)} of {number.format(batch.credits)}
-              {batch.source === 'free' ? ' free credits' : ' bought credits'}
-            </div>
-            <div className="muted">Until {day(batch.expiresAt)}</div>
-          </li>
-        ))}
-      </ul>
-
-      <h3>Buy credits</h3>
+      <p role="status" className="message">
+        {message}
+      </p>
+      {info.plans.map((plan) => (
+        <section key={plan.id} className="card" aria-label={`${plan.name} plan`}>
+          <div className="row">
+            <h2>{plan.name}</h2>
+            <strong className="price">{rupees(plan.pricePaise)}</strong>
+          </div>
+          <div className="row">
+            <span>
+              {number.format(plan.credits)} credits, valid for {plan.validDays} days
+            </span>
+            <button disabled={busy} onClick={() => void buy(plan)}>
+              Buy {plan.name}
+            </button>
+          </div>
+        </section>
+      ))}
       <p className="muted">
         {info.provider === 'fake'
           ? 'This is a demo. The payment is simulated and no money moves.'
           : 'Razorpay test mode. Use a test card. No money moves.'}
       </p>
-      <ul className="list">
-        {info.plans.map((plan) => (
-          <li key={plan.id}>
-            <div>
-              <strong>{plan.name}</strong>
-              <div className="muted">
-                {number.format(plan.credits)} credits for {rupees(plan.pricePaise)}, valid for{' '}
-                {plan.validDays} days
-              </div>
-            </div>
-            <button disabled={busy} aria-label={`Buy ${plan.name}`} onClick={() => void buy(plan)}>
-              Buy
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p role="status" className="message">
-        {message}
-      </p>
 
-      {info.payments.length > 0 && (
-        <>
-          <h3>Payments</h3>
-          <p className="muted">A list for testing. These are not tax invoices.</p>
-          <ul className="list">
-            {info.payments.map((payment) => (
-              <li key={payment.id}>
-                <div>
-                  {payment.plan}, {number.format(payment.credits)} credits
-                </div>
-                <div className="muted">
-                  {rupees(payment.pricePaise)}, {day(payment.paidAt)}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
+      <section className="card" aria-labelledby="details-title">
+        <h2 id="details-title">Details</h2>
+        <dl>
+          <dt>Used today</dt>
+          <dd>{number.format(info.usedToday)}</dd>
+          <dt>Used this month</dt>
+          <dd>{number.format(info.usedThisMonth)}</dd>
+          <dt>Enough for, at the speed of the last 7 days</dt>
+          <dd>
+            {info.daysLeft === null ? 'Not used yet' : `${number.format(info.daysLeft)} days`}
+          </dd>
+        </dl>
+        <h3>Your credits</h3>
+        <ul className="list">
+          {info.batches.map((batch, index) => (
+            <li key={index}>
+              <div>
+                {number.format(batch.remaining)} of {number.format(batch.credits)}
+                {batch.source === 'free' ? ' free credits' : ' bought credits'}
+              </div>
+              <div className="muted">Until {day(batch.expiresAt)}</div>
+            </li>
+          ))}
+        </ul>
+        {info.payments.length > 0 && (
+          <>
+            <h3>Payments</h3>
+            <p className="muted">A list for testing. These are not tax invoices.</p>
+            <ul className="list">
+              {info.payments.map((payment) => (
+                <li key={payment.id}>
+                  <div>
+                    {payment.plan}, {number.format(payment.credits)} credits
+                  </div>
+                  <div className="muted">
+                    {rupees(payment.pricePaise)}, {day(payment.paidAt)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="muted">Days are counted in UTC.</p>
+      </section>
+    </div>
   );
 }
