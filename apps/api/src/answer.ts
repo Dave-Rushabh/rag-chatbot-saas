@@ -1,4 +1,14 @@
-import type { ChatModel, ChatReply, Embedder, Passage, Tone, Turn, VectorStore } from '@rag/shared';
+import {
+  LIMITS,
+  type ChatModel,
+  type ChatReply,
+  type Embedder,
+  type Language,
+  type Passage,
+  type Tone,
+  type Turn,
+  type VectorStore,
+} from '@rag/shared';
 
 export interface AnswerServices {
   store: VectorStore;
@@ -14,20 +24,70 @@ export interface Question {
   question: string;
   history?: Turn[];
   tone?: Tone;
+  /** The language of the question and the answer. The earlier turns are always in English. */
+  language?: Language;
+}
+
+export interface InChat extends ChatReply {
+  /** What the search used, in English. */
+  searchedFor: string;
+  /** The question and the checked answer before translation. */
+  english: Turn;
 }
 
 /**
  * Answers one question of a chat. A follow-up is first written as a full question, so that the
  * search and all checks work on one question without the earlier ones.
+ *
+ * Another language is translated at the two ends only. The search, the model's answer and every
+ * check stay in English, so they are exactly as strict in every language.
  */
 export async function answerInChat(
   services: AnswerServices,
-  { question, history = [], ...bot }: Question,
-): Promise<ChatReply & { searchedFor: string }> {
-  const searchedFor =
-    history.length > 0 ? await services.model.rewrite(question, history) : question;
+  { question, history = [], language = 'en', ...bot }: Question,
+): Promise<InChat> {
+  const { model } = services;
+  const translated = language === 'en' ? null : await model.translate(question, language, 'en');
+  const english = (translated ?? question).slice(0, LIMITS.questionCharacters);
+  const searchedFor = history.length > 0 ? await model.rewrite(english, history) : english;
   const reply = await answerQuestion(services, { ...bot, question: searchedFor });
-  return { ...reply, searchedFor };
+  return {
+    answer: await translateAnswer(model, reply.answer, language),
+    sources: reply.sources,
+    searchedFor,
+    english: { question: english, answer: reply.answer },
+  };
+}
+
+/**
+ * A wrong price in another language is worse than an answer in English. So when a number, time
+ * or address is missing from the translation or new in it, the visitor gets the English answer.
+ */
+async function translateAnswer(model: ChatModel, answer: string | null, language: Language) {
+  if (answer === null || language === 'en') return answer;
+  const translation = await model.translate(answer, 'en', language);
+  return translation && hasSameFacts(answer, translation) ? translation : answer;
+}
+
+/** Languages write 1,200 also as 1.200, 1 200 or ١٢٠٠, so only the digits are compared. */
+const digitsIn = (text: string) =>
+  (
+    text
+      .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
+      .replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966))
+      .match(/\d+(?:[.,:٬٫\u00a0\u202f' h]\d+)*/g) ?? []
+  )
+    .map((number) => number.replace(/\D/g, ''))
+    .sort();
+const addressesIn = (text: string) =>
+  (text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+|https?:\/\/[\w./?=&%-]+/g) ?? []).sort();
+
+export function hasSameFacts(answer: string, translation: string): boolean {
+  const same = (one: string[], two: string[]) => one.join('|') === two.join('|');
+  return (
+    same(digitsIn(answer), digitsIn(translation)) &&
+    same(addressesIn(answer), addressesIn(translation))
+  );
 }
 
 /**
@@ -39,7 +99,7 @@ export async function answerInChat(
  */
 export async function answerQuestion(
   { store, embedder, model }: AnswerServices,
-  { ownerId, botId, question, tone }: Omit<Question, 'history'>,
+  { ownerId, botId, question, tone }: Omit<Question, 'history' | 'language'>,
 ): Promise<ChatReply> {
   const [vector] = await embedder.embed([question], 'question');
   if (!vector) return DO_NOT_KNOW;

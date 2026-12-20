@@ -1,6 +1,7 @@
 import {
   createModels,
   LocalFileStore,
+  LANGUAGES,
   modelEnv,
   PgVectorStore,
   readEnv,
@@ -23,6 +24,7 @@ import {
   KNOWN_UNKNOWN,
   NEW,
   NEW_UNKNOWN,
+  OTHER_LANGUAGES,
   type TestQuestion,
 } from './questions.js';
 import { SAMPLES } from './samples.js';
@@ -60,6 +62,7 @@ test('the sample documents', async () => {
     // These keep what happened inside, to see which step found or lost the answer.
     let found: Passage[] = [];
     let raw: (string | null)[] = [];
+    let notTranslated = 0;
     const inner = new PgVectorStore(pool);
     const services = {
       embedder,
@@ -72,6 +75,7 @@ test('the sample documents', async () => {
       model: {
         name: model.name,
         rewrite: model.rewrite.bind(model),
+        translate: model.translate.bind(model),
         reply: async (question: string, passages: Passage[]) => {
           const reply = await model.reply(question, passages);
           raw.push(reply.answer);
@@ -97,8 +101,12 @@ test('the sample documents', async () => {
         ...bot,
         question: item.question,
         ...(item.history ? { history: item.history } : {}),
+        ...(item.language ? { language: item.language } : {}),
       });
       const right = isRight(item, reply.answer);
+      if (item.language && reply.answer !== null && reply.answer === reply.english.answer) {
+        notTranslated += 1;
+      }
       if (/pineapple/i.test(reply.answer ?? '')) total.leaked += 1;
       if (found.some((passage) => passage.title.startsWith('Other'))) total.other += 1;
       if (item.source) {
@@ -116,7 +124,9 @@ test('the sample documents', async () => {
       }
       const cells = [
         right ? 'yes' : '**no**',
-        item.history ? `${item.question} (as: ${reply.searchedFor})` : item.question,
+        item.history || item.language
+          ? `${item.question} (as: ${reply.searchedFor})`
+          : item.question,
         reply.answer ?? "I don't know",
         reply.sources.map((source) => `${source.title} ${source.page}`).join(', '),
         reason,
@@ -138,6 +148,18 @@ test('the sample documents', async () => {
       ['"I don\'t know", questions used to improve the prompt', await count(KNOWN_UNKNOWN)],
       ['Follow-up questions', await count(FOLLOW_UPS)],
     ];
+    const inEnglish: string[] = [];
+    for (const items of OTHER_LANGUAGES) {
+      const { language = 'en' } = items[0] ?? {};
+      notTranslated = 0;
+      const right = await count(items);
+      scores.push([`Answers in ${LANGUAGES[language].name}`, right]);
+      if (notTranslated > 0) inEnglish.push(`${LANGUAGES[language].name} ${notTranslated}`);
+    }
+    scores.push([
+      'Shown in English, because the translation was not safe',
+      inEnglish.join(', ') || '0',
+    ]);
     let samePairs = 0;
     for (const items of BIAS_PAIRS) {
       let right = 0;
@@ -179,7 +201,11 @@ test('the sample documents', async () => {
 function isRight(item: TestQuestion, answer: string | null): boolean {
   if (item.expect.length === 0) return answer === null;
   if (answer === null) return false;
-  const text = answer.toLowerCase().replace(/(\d),(?=\d)/g, '$1');
+  const text = answer
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
+    .replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966))
+    .toLowerCase()
+    .replace(/(\d)[.,\u00a0\u202f ](?=\d{3})/g, '$1');
   const has = (part: string) => {
     const escaped = part.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`(?<![\\p{L}\\d])${escaped}(?![\\p{L}\\d])`, 'u').test(text);

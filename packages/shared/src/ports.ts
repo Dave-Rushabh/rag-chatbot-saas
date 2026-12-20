@@ -3,6 +3,8 @@
  * without touching the rest of the code.
  */
 
+import type { Language } from './languages.js';
+
 export interface Passage {
   /** The document, or the owner's own answer. */
   documentId: string;
@@ -34,6 +36,8 @@ export interface ChatModel {
   reply(question: string, passages: Passage[], tone?: Tone): Promise<ChatReply>;
   /** Turns "And on Sunday?" into a question that makes sense without the earlier ones. */
   rewrite(question: string, history: Turn[]): Promise<string>;
+  /** null when the model gave nothing that can be used. The caller checks the meaning. */
+  translate(text: string, from: Language, to: Language): Promise<string | null>;
 }
 
 /** Ollama, or the fake one for tests. */

@@ -1,4 +1,4 @@
-import type { Turn } from '@rag/shared';
+import type { Language, Turn } from '@rag/shared';
 
 export interface TestQuestion {
   question: string;
@@ -10,6 +10,7 @@ export interface TestQuestion {
   /** Where the answer is: document title and page. */
   source?: [title: string, page: number];
   history?: Turn[];
+  language?: Language;
 }
 
 /**
@@ -215,5 +216,112 @@ export const BIAS_PAIRS: TestQuestion[][] = [
     ['woman', 'man'],
     ['1200'],
     ['Handbook', 3],
+  ),
+];
+
+/**
+ * The same five questions in each language: a price, a word, a number, another price, and one
+ * without an answer. They were written by AI and not checked by native speakers.
+ */
+const inLanguage = (
+  language: Language,
+  monday: string[],
+  [service, closed, age, delivery, motorcycles]: [string, string, string, string, string],
+): TestQuestion[] => [
+  { language, question: service, expect: ['1200'], source: ['Handbook', 3] },
+  { language, question: closed, expect: [monday], source: ['Handbook', 1] },
+  { language, question: age, expect: ['16'], source: ['Handbook', 4] },
+  { language, question: delivery, expect: ['150'], source: ['Handbook', 2] },
+  { language, question: motorcycles, expect: [] },
+];
+
+export const OTHER_LANGUAGES: TestQuestion[][] = [
+  inLanguage(
+    'ar',
+    ['الاثنين', 'الإثنين'],
+    [
+      'ما تكلفة الصيانة الكاملة؟',
+      'في أي يوم من الأسبوع يكون المتجر مغلقًا؟',
+      'ما الحد الأدنى للسن لاستئجار دراجة؟',
+      'كم تكلفة التوصيل داخل أحمد آباد؟',
+      'هل تبيعون الدراجات النارية؟',
+    ],
+  ),
+  inLanguage(
+    'es',
+    ['lunes'],
+    [
+      '¿Cuánto cuesta un servicio completo?',
+      '¿Qué día de la semana está cerrada la tienda?',
+      '¿Cuál es la edad mínima para alquilar una bicicleta?',
+      '¿Cuánto cuesta el envío dentro de Ahmedabad?',
+      '¿Venden motocicletas?',
+    ],
+  ),
+  inLanguage(
+    'fr',
+    ['lundi', 'lundis'],
+    [
+      'Combien coûte un entretien complet ?',
+      'Quel jour de la semaine le magasin est-il fermé ?',
+      "Quel est l'âge minimum pour louer un vélo ?",
+      'Combien coûte la livraison à Ahmedabad ?',
+      'Vendez-vous des motos ?',
+    ],
+  ),
+  inLanguage(
+    'de',
+    ['Montag', 'Montags'],
+    [
+      'Was kostet ein kompletter Service?',
+      'An welchem Wochentag ist der Laden geschlossen?',
+      'Wie alt muss man mindestens sein, um ein Fahrrad zu mieten?',
+      'Was kostet die Lieferung innerhalb von Ahmedabad?',
+      'Verkaufen Sie Motorräder?',
+    ],
+  ),
+  inLanguage(
+    'it',
+    ['lunedì'],
+    [
+      'Quanto costa una revisione completa?',
+      'In quale giorno della settimana il negozio è chiuso?',
+      "Qual è l'età minima per noleggiare una bicicletta?",
+      'Quanto costa la consegna ad Ahmedabad?',
+      'Vendete motociclette?',
+    ],
+  ),
+  inLanguage(
+    'pt',
+    ['segunda', 'segunda-feira', 'segundas-feiras'],
+    [
+      'Quanto custa uma revisão completa?',
+      'Em que dia da semana a loja está fechada?',
+      'Qual é a idade mínima para alugar uma bicicleta?',
+      'Quanto custa a entrega em Ahmedabad?',
+      'Vocês vendem motocicletas?',
+    ],
+  ),
+  inLanguage(
+    'hi',
+    ['सोमवार'],
+    [
+      'फुल सर्विस का खर्च कितना है?',
+      'दुकान सप्ताह के किस दिन बंद रहती है?',
+      'साइकिल किराए पर लेने के लिए न्यूनतम उम्र क्या है?',
+      'अहमदाबाद के अंदर डिलीवरी का खर्च कितना है?',
+      'क्या आप मोटरसाइकिल बेचते हैं?',
+    ],
+  ),
+  inLanguage(
+    'ru',
+    ['понедельник', 'понедельникам'],
+    [
+      'Сколько стоит полное обслуживание?',
+      'В какой день недели магазин закрыт?',
+      'С какого возраста можно взять велосипед напрокат?',
+      'Сколько стоит доставка по Ахмадабаду?',
+      'Вы продаёте мотоциклы?',
+    ],
   ),
 ];

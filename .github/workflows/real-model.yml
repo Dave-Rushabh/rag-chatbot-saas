@@ -26,8 +26,12 @@ concurrency:
 jobs:
   questions:
     name: Sample documents
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ['llama3.2:3b', 'gemma3:4b', 'qwen3:4b']
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 100
     services:
       postgres:
         image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
@@ -39,6 +43,7 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
       OLLAMA_URL: http://127.0.0.1:11434
+      CHAT_MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
