@@ -197,7 +197,16 @@ const SCRIPTS: Partial<Record<Language, RegExp>> = {
   ru: /\p{Script=Cyrillic}/gu,
 };
 
-/** A small model sometimes answers in the wrong alphabet. At least half must be the right one. */
+/** A letter of one alphabet directly next to another one, as in "دelivery". */
+const MIXED = (() => {
+  const others = '[\\p{Script=Arabic}\\p{Script=Devanagari}\\p{Script=Cyrillic}]';
+  return new RegExp(`\\p{Script=Latin}${others}|${others}\\p{Script=Latin}`, 'u');
+})();
+
+/**
+ * A small model sometimes answers in the wrong alphabet, or mixes two inside one word. At least
+ * half of the letters must be from the right one.
+ */
 export function readTranslation(content: string, to: Language): string | null {
   const schema = z.object({ translation: z.string().trim().min(1).max(4000) });
   const parsed = schema.safeParse(parseJson(content));
@@ -205,7 +214,7 @@ export function readTranslation(content: string, to: Language): string | null {
   const text = parsed.data.translation;
   const letters = text.match(/\p{L}/gu)?.length ?? 0;
   const right = text.match(SCRIPTS[to] ?? /\p{Script=Latin}/gu)?.length ?? 0;
-  return right >= letters / 2 ? text : null;
+  return right >= letters / 2 && !MIXED.test(text) ? text : null;
 }
 
 const lettersOf = (text: string) =>

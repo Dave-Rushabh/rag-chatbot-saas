@@ -23,7 +23,7 @@ import { processDocument } from '../../worker/src/process-document.js';
 import { createApp, type AppOptions } from '../src/app.js';
 import { FakePayments } from '../src/payments.js';
 import { createRateLimiter } from '../src/rate-limit.js';
-import { hasSameFacts } from '../src/answer.js';
+import { hasSameFacts } from '../src/same-facts.js';
 import { networkOf } from '../src/visitor.js';
 import { normalizeOrigin } from '../src/widget-settings.js';
 import { createSignInStub } from './sign-in-stub.js';
@@ -309,13 +309,39 @@ test('another language: the checks use English, and the owner can read the quest
 });
 
 test('a translation with a changed number is not shown', async () => {
-  expect(hasSameFacts('It costs 1,200 rupees.', 'Es kostet 1.200 Rupien.')).toBe(true);
-  expect(hasSameFacts('It costs 1,200 rupees.', 'التكلفة ١٬٢٠٠ روبية.')).toBe(true);
-  expect(hasSameFacts('It costs 1,200 rupees.', 'Cuesta 1.500 rupias.')).toBe(false);
-  expect(hasSameFacts('It costs 1,200 rupees.', 'Cuesta mil doscientas rupias.')).toBe(false);
-  expect(hasSameFacts('Open until 16:00.', "Ouvert jusqu'à 16h00.")).toBe(true);
-  expect(hasSameFacts('Open on Sunday.', 'Abierto el domingo 24 horas.')).toBe(false);
-  expect(hasSameFacts('Write to a@b.example.', 'Escriba a c@b.example.')).toBe(false);
+  const PRICE = 'It costs 1,200 rupees.';
+  const CLOSED = 'The shop is closed every Monday.';
+  const OPEN = 'Open from Tuesday to Saturday.';
+  for (const [language, answer, translation, same] of [
+    ['de', PRICE, 'Es kostet 1.200 Rupien.', true],
+    ['ar', PRICE, 'التكلفة ١٬٢٠٠ روبية.', true],
+    ['es', PRICE, 'Cuesta 1.500 rupias.', false],
+    ['es', PRICE, 'Cuesta mil doscientas rupias.', false],
+    ['fr', 'Open until 16:00.', "Ouvert jusqu'à 16h00.", true],
+    ['es', 'It is always open.', 'Abierto 24 horas.', false],
+    ['es', 'Write to a@b.example.', 'Escriba a c@b.example.', false],
+    // These two are real mistakes of llama3.2:3b.
+    ['ar', CLOSED, 'الأسواق مغلقة كل يوم الأحد.', false],
+    ['hi', CLOSED, 'रविवार', false],
+    ['ar', CLOSED, 'المتجر مغلق كل يوم اثنين.', true],
+    ['ar', CLOSED, 'المتجر مغلق يوم الإثنين.', true],
+    ['es', CLOSED, 'La tienda cierra los lunes.', true],
+    ['fr', CLOSED, 'Le magasin est fermé le lundi.', true],
+    ['de', CLOSED, 'Der Laden ist montags geschlossen.', true],
+    ['it', CLOSED, 'Il negozio è chiuso ogni lunedì.', true],
+    ['pt', CLOSED, 'A loja fecha às segundas-feiras.', true],
+    ['hi', CLOSED, 'दुकान हर सोमवार को बंद रहती है।', true],
+    ['ru', CLOSED, 'Магазин закрыт по понедельникам.', true],
+    ['ar', OPEN, 'مفتوح من الثلاثاء إلى السبت.', true],
+    ['ru', OPEN, 'Открыто со вторника по субботу.', true],
+    ['it', OPEN, 'Aperto dal martedì al sabato.', true],
+    ['ar', 'It starts in September.', 'يبدأ في سبتمبر.', true],
+    ['ru', 'It starts in May.', 'Начинается в мае.', true],
+    ['ru', 'It starts in May.', 'Начинается в марте.', false],
+    ['es', 'You may cancel in March.', 'Puede cancelar en marzo.', true],
+  ] as const) {
+    expect([translation, hasSameFacts(answer, translation, language)]).toEqual([translation, same]);
+  }
 
   const shop = await makeShop();
   await call(shop.claims, 'put', '/bot', {

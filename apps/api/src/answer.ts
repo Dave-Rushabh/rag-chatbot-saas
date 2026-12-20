@@ -9,6 +9,7 @@ import {
   type Turn,
   type VectorStore,
 } from '@rag/shared';
+import { hasSameFacts } from './same-facts.js';
 
 export interface AnswerServices {
   store: VectorStore;
@@ -60,34 +61,13 @@ export async function answerInChat(
 }
 
 /**
- * A wrong price in another language is worse than an answer in English. So when a number, time
+ * A wrong price in another language is worse than an answer in English. So when a number, day
  * or address is missing from the translation or new in it, the visitor gets the English answer.
  */
 async function translateAnswer(model: ChatModel, answer: string | null, language: Language) {
   if (answer === null || language === 'en') return answer;
   const translation = await model.translate(answer, 'en', language);
-  return translation && hasSameFacts(answer, translation) ? translation : answer;
-}
-
-/** Languages write 1,200 also as 1.200, 1 200 or ١٢٠٠, so only the digits are compared. */
-const digitsIn = (text: string) =>
-  (
-    text
-      .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
-      .replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966))
-      .match(/\d+(?:[.,:٬٫\u00a0\u202f' h]\d+)*/g) ?? []
-  )
-    .map((number) => number.replace(/\D/g, ''))
-    .sort();
-const addressesIn = (text: string) =>
-  (text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+|https?:\/\/[\w./?=&%-]+/g) ?? []).sort();
-
-export function hasSameFacts(answer: string, translation: string): boolean {
-  const same = (one: string[], two: string[]) => one.join('|') === two.join('|');
-  return (
-    same(digitsIn(answer), digitsIn(translation)) &&
-    same(addressesIn(answer), addressesIn(translation))
-  );
+  return translation && hasSameFacts(answer, translation, language) ? translation : answer;
 }
 
 /**

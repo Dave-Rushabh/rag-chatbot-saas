@@ -112,6 +112,7 @@ test('a translation that is broken or in the wrong alphabet is not used', () => 
   expect(read(' يكلف التوصيل 600 روبية. ', 'ar')).toBe('يكلف التوصيل 600 روبية.');
   expect(read('La entrega cuesta 600 rupias.', 'es')).toBe('La entrega cuesta 600 rupias.');
   expect(read('Delivery costs 600 rupees.', 'ar')).toBeNull();
+  expect(read('دelivery داخل أحمد آباد 150 روبية', 'ar')).toBeNull();
   expect(read('Доставка стоит 600 рупий.', 'en')).toBeNull();
   expect(read('डिलीवरी 600 रुपये की है।', 'hi')).not.toBeNull();
   for (const bad of ['', 5, 'x'.repeat(4001)]) expect(read(bad, 'es')).toBeNull();
