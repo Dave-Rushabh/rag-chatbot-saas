@@ -1,5 +1,6 @@
-import { withOwner, withOwnerId, type ChatReply, type DbClient, type Pool } from '@rag/shared';
+import { withOwner, withOwnerId, type DbClient, type Pool } from '@rag/shared';
 import { randomUUID } from 'node:crypto';
+import type { InChat } from './answer.js';
 import { ApiError } from './errors.js';
 
 /**
@@ -10,9 +11,9 @@ import { ApiError } from './errors.js';
  */
 export async function chargeForReply(
   pool: Pool,
-  input: { ownerId: string; botId: string; sessionId: string; question: string },
-  makeReply: () => Promise<ChatReply>,
-): Promise<ChatReply & { replyId: string }> {
+  input: { ownerId: string; botId: string; sessionId: string; question: string; language: string },
+  makeReply: () => Promise<InChat>,
+): Promise<InChat & { replyId: string }> {
   const replyId = randomUUID();
   const reserved = await withOwnerId(pool, input.ownerId, (client) =>
     isTrue(client, 'SELECT reserve_credit($1) AS ok', [replyId]),
@@ -21,7 +22,7 @@ export async function chargeForReply(
 
   // No database connection is held while the model works. If this process stops here, the
   // database gives the credit back after 10 minutes.
-  let reply: ChatReply;
+  let reply: InChat;
   try {
     reply = await makeReply();
   } catch (error) {
@@ -31,15 +32,18 @@ export async function chargeForReply(
   await withOwnerId(pool, input.ownerId, async (client) => {
     await settle(client, replyId, reply.answer !== null);
     await client.query(
-      `INSERT INTO replies (id, owner_id, bot_id, session_id, question, answer)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+      `INSERT INTO replies
+         (id, owner_id, bot_id, session_id, question, answer, language, original_question)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [
         replyId,
         input.ownerId,
         input.botId,
         input.sessionId,
-        input.question,
-        reply.answer?.slice(0, 4000) ?? null,
+        reply.english.question,
+        reply.english.answer?.slice(0, 4000) ?? null,
+        input.language,
+        input.language === 'en' ? null : input.question,
       ],
     );
   });

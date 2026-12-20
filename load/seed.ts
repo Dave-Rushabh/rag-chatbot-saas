@@ -78,6 +78,7 @@ await saveBot(pool, user, {
   greeting: 'Hi',
   tone: 'friendly',
   dailyReplies: 10_000,
+  languages: [],
 });
 await addSite(services, user, SITE);
 await addKey(pool, user);

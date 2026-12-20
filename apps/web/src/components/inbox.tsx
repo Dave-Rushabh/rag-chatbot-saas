@@ -1,12 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
+import { LANGUAGES, type Language } from '../../../../packages/shared/src/languages';
 import { problemOf, send } from '../lib/request';
 
 interface Reply {
   id: string;
   question: string;
   answer: string | null;
+  language: Language;
+  originalQuestion: string | null;
 }
 export interface InboxInfo {
   unanswered: Reply[];
@@ -52,6 +55,12 @@ export function Inbox() {
       <article key={reply.id} className="card">
         <span className="pill failed">{pill}</span>
         <h2>{reply.question}</h2>
+        {reply.originalQuestion && (
+          <p className="muted">
+            Asked in {LANGUAGES[reply.language].name}:{' '}
+            <bdi lang={reply.language}>{reply.originalQuestion}</bdi>
+          </p>
+        )}
         {reply.answer && <p>Plugsy said: {reply.answer}</p>}
         <form
           onSubmit={(event) => {

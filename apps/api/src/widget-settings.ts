@@ -1,5 +1,6 @@
 import {
   audit,
+  LANGUAGE_CODES,
   LIMITS,
   withOwner,
   withOwnerId,
@@ -32,6 +33,12 @@ export const botSettings = z.strictObject({
   greeting: z.string().trim().min(1).max(200),
   tone: z.enum(['friendly', 'formal', 'brief'] satisfies Tone[]),
   dailyReplies: z.int().min(0).max(10_000),
+  /** English is always on, so it is left out. The order is ours. */
+  languages: z
+    .array(z.enum(LANGUAGE_CODES))
+    .max(LANGUAGE_CODES.length)
+    .transform((chosen) => LANGUAGE_CODES.filter((code) => code !== 'en' && chosen.includes(code)))
+    .default([]),
 });
 
 /** One exact origin: https, no path, no wildcard. http only for a listed development site. */
@@ -50,7 +57,7 @@ export async function readWidget(pool: Pool, clerkUserId: string) {
   return withOwner(pool, clerkUserId, async (client, owner) => {
     const botId = await getBotId(client, owner.id);
     const bot = await client.query(
-      `SELECT name, color, greeting, tone, daily_replies AS "dailyReplies",
+      `SELECT name, color, greeting, tone, languages, daily_replies AS "dailyReplies",
               logo_key IS NOT NULL AS "hasLogo"
        FROM bots WHERE id = $1`,
       [botId],
@@ -90,9 +97,10 @@ export async function saveBot(
   await withOwner(pool, clerkUserId, async (client, owner) => {
     const botId = await getBotId(client, owner.id);
     await client.query(
-      `UPDATE bots SET name = $2, color = $3, greeting = $4, tone = $5, daily_replies = $6
+      `UPDATE bots SET name = $2, color = $3, greeting = $4, tone = $5, daily_replies = $6,
+              languages = $7
        WHERE id = $1`,
-      [botId, bot.name, bot.color, bot.greeting, bot.tone, bot.dailyReplies],
+      [botId, bot.name, bot.color, bot.greeting, bot.tone, bot.dailyReplies, bot.languages],
     );
     await audit(client, owner.id, 'bot.changed');
   });

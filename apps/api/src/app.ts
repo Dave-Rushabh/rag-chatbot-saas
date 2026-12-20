@@ -126,10 +126,14 @@ export function createApp(options: AppOptions) {
       ownerId: owner.id,
       botId: await getBotId(client, owner.id),
     }));
-    const { answer, sources, searchedFor } = await answerInChat(options, { ...bot, ...body.data });
+    const { answer, sources, searchedFor, english } = await answerInChat(options, {
+      ...bot,
+      ...body.data,
+    });
     res.json({
       answer,
       searchedFor,
+      english,
       sources: sources.map(({ title, page, text }) => ({ title, page, text })),
     });
   });

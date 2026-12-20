@@ -159,14 +159,18 @@ export function createVisitorRouter(options: VisitorServices & AnswerServices): 
     if (!body.success) throw new ApiError(400, 'bad_question');
     await countQuestion(options, visitor, addressOf(req));
     const { ownerId, botId, sessionId, bot } = visitor;
-    const { question } = body.data;
-    const reply = await chargeForReply(pool, { ownerId, botId, sessionId, question }, () =>
-      answerInChat(options, { ownerId, botId, tone: bot.tone, ...body.data }),
+    // The owner may have switched this language off while the chat was open.
+    const language = bot.languages.includes(body.data.language) ? body.data.language : 'en';
+    const input = { ...body.data, language };
+    const reply = await chargeForReply(pool, { ownerId, botId, sessionId, ...input }, () =>
+      answerInChat(options, { ownerId, botId, tone: bot.tone, ...input }),
     );
     // The text of the passage stays private. A visitor sees the document's name and the page.
     res.set('Cache-Control', 'no-store').json({
       id: reply.replyId,
       answer: reply.answer,
+      // The chat sends this back as the earlier turns, so that a follow-up works.
+      english: reply.english,
       sources: reply.sources.map(({ title, page }) => ({ title, page })),
     });
   });

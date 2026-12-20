@@ -164,6 +164,7 @@ test('a failed reply gives the credit back', async () => {
     model: {
       name: 'broken',
       rewrite: (question) => Promise.resolve(question),
+      translate: () => Promise.resolve(null),
       reply: () => Promise.reject(new Error('model stopped')),
     },
   });

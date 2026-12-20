@@ -127,7 +127,8 @@ beforeAll(async () => {
     color: '#ffd400',
     greeting: `Hi ${ATTACK}`,
     tone: 'friendly',
-    dailyReplies: 9,
+    dailyReplies: 99,
+    languages: ['ar', 'es'],
   });
   const { sites, keys } = await readWidget(db.pool, OWNER);
   await verifySite(options, OWNER, sites[0]?.id ?? '');
@@ -192,6 +193,34 @@ test('a visitor opens the chat, asks and gets an answer with its source', async 
   await chat.getByRole('button', { name: 'Open chat' }).waitFor();
   const box = await page.locator('iframe').boundingBox();
   expect([box?.width, box?.height]).toEqual([64, 64]);
+  await page.close();
+});
+
+test('a visitor changes to Arabic: right to left, with checked translations', async () => {
+  const { page, errors } = await open();
+  const chat = chatOn(page);
+  await chat.getByRole('button', { name: 'Open chat' }).click();
+  await chat.getByRole('combobox', { name: 'Language' }).waitFor();
+  const menu = chat.locator('#language'); // its name changes with the language
+  expect(await menu.locator('option').allInnerTexts()).toEqual(['English', 'العربية', 'Español']);
+  await menu.selectOption('ar');
+  expect(await chat.locator('html').getAttribute('dir')).toBe('rtl');
+  await chat.getByText('مرحبًا! اسألني سؤالًا.').waitFor();
+  await chat.getByLabel('سؤالك').fill('[ar] What does delivery to Surat cost?');
+  await chat.getByRole('button', { name: 'إرسال', exact: true }).click();
+  await chat.getByText(/\[ar\] Delivery to Surat costs 600 rupees/).waitFor();
+  await chat.getByText(/المصدر: Prices .*صفحة 1/).waitFor();
+  // The button to send is on the left, and the visitor's own words are on the left too.
+  const left = async (name: string) => (await chat.locator(name).boundingBox())?.x ?? 0;
+  expect(await left('#send')).toBeLessThan(await left('#question'));
+  expect(await left('#log .visitor')).toBeLessThan(await left('#log .source'));
+  const save = process.env['SAVE_SCREENSHOT'];
+  if (save) await page.screenshot({ path: save.replace('.png', '-arabic.png') });
+
+  await menu.selectOption('en');
+  expect(await chat.locator('html').getAttribute('dir')).toBe('ltr');
+  await chat.getByLabel('Your question').waitFor();
+  expect(errors).toEqual([]);
   await page.close();
 });
 
