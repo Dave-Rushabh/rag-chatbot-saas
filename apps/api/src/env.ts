@@ -27,6 +27,10 @@ export const apiEnv = modelEnv.extend({
   PORT: z.coerce.number().int().default(4000),
   APP_ORIGIN: origin,
   FILES_DIR: z.string(),
+  CLERK_WEBHOOK_SECRET: z
+    .string()
+    .regex(/^whsec_[A-Za-z0-9+/=]{24,}$/, 'must start with whsec_')
+    .optional(),
   /** Who may use the AI: addresses with commas between them. Empty means nobody. */
   APPROVED_EMAILS: z
     .string()

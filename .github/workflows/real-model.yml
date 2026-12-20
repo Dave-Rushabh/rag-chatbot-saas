@@ -1,6 +1,6 @@
 name: Real model
 
-# Asks a real model the questions in evals/handbook.ts and shows the score, good or bad.
+# Asks a real model the questions in evals/questions.ts and shows the score, good or bad.
 # It downloads about 2.3 GB and is slow, so it runs only when the code for answers changes,
 # or by hand. The score is in the summary of the run.
 on:
@@ -25,9 +25,9 @@ concurrency:
 
 jobs:
   questions:
-    name: Sample handbook
+    name: Sample documents
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     services:
       postgres:
         image: pgvector/pgvector:pg17

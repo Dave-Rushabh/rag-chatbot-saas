@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { OllamaChatModel, OllamaEmbedder, readReply } from '../src/index.js';
+import { OllamaChatModel, OllamaEmbedder, readReply, readRewrite } from '../src/index.js';
 
 const passages = [
   { documentId: 'a', title: 'A', page: 1, text: 'Open from nine.' },
@@ -97,4 +97,24 @@ test('an Ollama error does not repeat the reply text', async () => {
     /^Ollama answered with status 500$/,
   );
   status = 200;
+});
+
+test('a rewrite that is broken, empty or too long is not used', async () => {
+  expect(readRewrite('{"question":" Is it open on Sunday? "}')).toBe('Is it open on Sunday?');
+  for (const bad of [
+    '{"question":""}',
+    '{"question":5}',
+    'text',
+    `{"question":"${'x'.repeat(501)}"}`,
+  ]) {
+    expect(readRewrite(bad)).toBeNull();
+  }
+  answer = { message: { content: 'broken' } };
+  const history = [{ question: 'Are you open on Monday?', answer: null }];
+  const result = await new OllamaChatModel(url, 'test').rewrite('And on Sunday?', history);
+  expect(result).toBe('And on Sunday?');
+  expect(JSON.parse(received.messages?.[1]?.content ?? '')).toEqual({
+    earlier: [{ question: 'Are you open on Monday?', answer: "I don't know" }],
+    question: 'And on Sunday?',
+  });
 });

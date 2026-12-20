@@ -50,6 +50,6 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
 }
 
 export const config = {
-  // Everything except the health check and built files.
-  matcher: ['/((?!api/health|_next/static|_next/image|favicon.ico).*)'],
+  // Everything except the health check, signed messages from Clerk, and built files.
+  matcher: ['/((?!api/health|api/webhooks|_next/static|_next/image|favicon.ico).*)'],
 };

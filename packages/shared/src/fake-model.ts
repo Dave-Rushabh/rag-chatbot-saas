@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ChatModel, ChatReply, Embedder, Passage } from './ports.js';
+import type { ChatModel, ChatReply, Embedder, Passage, Turn } from './ports.js';
 
 const COMMON = new Set(
   'the and for are you your our with what when where who how does can'.split(' '),
@@ -27,6 +27,10 @@ export class FakeChatModel implements ChatModel {
     return Promise.resolve(
       best ? { answer: best.passage.text, sources: [best.passage] } : { answer: null, sources: [] },
     );
+  }
+
+  rewrite(question: string, history: Turn[]): Promise<string> {
+    return Promise.resolve([history.at(-1)?.question, question].join(' ').trim());
   }
 }
 

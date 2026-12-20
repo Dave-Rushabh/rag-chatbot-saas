@@ -1,6 +1,6 @@
 # Roadmap
 
-Stages 0 and 1 are built. Nothing below them exists yet.
+Stages 0 to 2 are built. The stages below them do not exist yet.
 
 ## Done: stage 0, the setup
 
@@ -10,13 +10,9 @@ The goal was 10 correct answers from one PDF. The measured result is in the READ
 
 Left for later: scanned PDFs, replacing a document with a new version, and keyword search next to meaning search.
 
-## Stage 2: customer separation in every feature, and 50 test questions
+## Done: stage 2, customer separation in every feature, and 50 test questions
 
-- A test for every new table, file and route: one owner cannot reach another's data
-- Delete an owner's data when they delete their Clerk account, through Clerk webhooks with signature checks, where a repeated message changes nothing
-- 50 questions: 30 answerable, 10 not in the documents, 5 follow-ups and 5 bias pairs
-
-Done when: real scores are printed on every code change, also when they are low.
+Every route has a test in which one owner tries to reach another owner's data. The real scores are in the README, also where they are low. They are printed when the code for answers changes, not on every change, because a run takes about half an hour without a graphics card.
 
 ## Stage 3: script tag, website verification, branding, visitor limits
 
