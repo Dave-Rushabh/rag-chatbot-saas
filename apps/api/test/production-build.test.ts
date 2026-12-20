@@ -15,6 +15,7 @@ const settings = {
   REDIS_URL: 'redis://localhost:1',
   APP_ORIGIN: 'http://localhost:3000',
   FILES_DIR: '/tmp/unused',
+  VISITOR_TOKEN_SECRET: 'only-for-this-test-only-for-this-test',
 };
 const run = (env: Record<string, string>) =>
   spawnSync(process.execPath, [`${dist}main.js`], { env, encoding: 'utf8', timeout: 10_000 });

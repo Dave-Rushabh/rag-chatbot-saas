@@ -48,23 +48,31 @@ beforeAll(async () => {
     store: new PgVectorStore(db.pool),
     model: new FakeChatModel(),
     embedder: new FakeEmbedder(),
+    devSites: [],
+    checkSite: () => Promise.resolve(true),
+    tokenSecret: new Uint8Array(32).fill(7),
     clerkWebhookSecret: SECRET,
   };
   app = createApp(options);
   for (const claims of [ASHA, RAVI]) tokens.set(claims, await stub.token(claims));
   await addDocument(ASHA, 'The secret discount of Asha is 42 percent.');
   await addDocument(RAVI, 'The secret discount of Ravi is 17 percent.');
+  for (const claims of [ASHA, RAVI]) {
+    await as(claims, 'post', '/v1/widget/sites').send({ origin: 'https://shop.example.com' });
+    await as(claims, 'post', '/v1/widget/keys');
+  }
 });
 afterAll(async () => {
   await db.drop();
   await rm(folder, { recursive: true });
 });
 
-const send = (method: 'get' | 'post' | 'delete', path: string) => request(app)[method](path);
+const send = (method: 'get' | 'post' | 'put' | 'delete', path: string) =>
+  request(app)[method](path);
 
 /** Sends a request as one owner. The tokens are made once, in beforeAll. */
 const tokens = new Map<JWTPayload, string>();
-const as = (claims: JWTPayload, method: 'get' | 'post' | 'delete', path: string) =>
+const as = (claims: JWTPayload, method: 'get' | 'post' | 'put' | 'delete', path: string) =>
   send(method, path).set('Authorization', `Bearer ${tokens.get(claims) ?? ''}`);
 
 async function addDocument(claims: JWTPayload, text: string) {
@@ -114,6 +122,74 @@ const CHECKS: Record<string, () => Promise<void>> = {
   },
 };
 
+interface Widget {
+  bot: { name: string; hasLogo: boolean };
+  sites: { id: string; origin: string; verified: boolean }[];
+  keys: { id: string; publicKey: string }[];
+}
+const widgetOf = async (claims: JWTPayload) =>
+  (await as(claims, 'get', '/v1/widget')).body as Widget;
+
+/** Runs a change as Ravi and expects that nothing changes for Asha. */
+const changesNothingForAsha = async (change: () => Promise<{ status: number }>, status: number) => {
+  const before = await widgetOf(ASHA);
+  expect((await change()).status).toBe(status);
+  expect(await widgetOf(ASHA)).toEqual(before);
+};
+
+Object.assign(CHECKS, {
+  'GET /v1/widget': async () => {
+    const [asha, ravi] = [await widgetOf(ASHA), await widgetOf(RAVI)];
+    expect(asha.sites).toHaveLength(1);
+    expect(ravi.sites[0]?.id).not.toBe(asha.sites[0]?.id);
+    expect(ravi.keys[0]?.publicKey).not.toBe(asha.keys[0]?.publicKey);
+  },
+  'PUT /v1/widget/bot': () =>
+    changesNothingForAsha(
+      async () =>
+        as(RAVI, 'put', '/v1/widget/bot').send({
+          name: 'Ravi',
+          color: '#000000',
+          greeting: 'Hi',
+          tone: 'brief',
+          dailyReplies: 1,
+        }),
+      204,
+    ),
+  'PUT /v1/widget/logo': () =>
+    changesNothingForAsha(
+      async () =>
+        as(RAVI, 'put', '/v1/widget/logo')
+          .set('Content-Type', 'image/png')
+          .send(Buffer.from('89504e470d0a1a0a00000000', 'hex')),
+      204,
+    ),
+  'DELETE /v1/widget/logo': () =>
+    changesNothingForAsha(async () => as(RAVI, 'delete', '/v1/widget/logo'), 204),
+  'POST /v1/widget/sites': () =>
+    changesNothingForAsha(
+      async () => as(RAVI, 'post', '/v1/widget/sites').send({ origin: 'https://new.example.com' }),
+      204,
+    ),
+  'POST /v1/widget/sites/:id/verify': () =>
+    changesNothingForAsha(async () => {
+      const { sites } = await widgetOf(ASHA);
+      return as(RAVI, 'post', `/v1/widget/sites/${sites[0]?.id ?? ''}/verify`);
+    }, 404),
+  'DELETE /v1/widget/sites/:id': () =>
+    changesNothingForAsha(async () => {
+      const { sites } = await widgetOf(ASHA);
+      return as(RAVI, 'delete', `/v1/widget/sites/${sites[0]?.id ?? ''}`);
+    }, 404),
+  'POST /v1/widget/keys': () =>
+    changesNothingForAsha(async () => as(RAVI, 'post', '/v1/widget/keys'), 204),
+  'DELETE /v1/widget/keys/:id': () =>
+    changesNothingForAsha(async () => {
+      const { keys } = await widgetOf(ASHA);
+      return as(RAVI, 'delete', `/v1/widget/keys/${keys[0]?.id ?? ''}`);
+    }, 404),
+});
+
 /** Reads the real routes from Express. */
 function routes(): string[] {
   interface Layer {
@@ -131,8 +207,17 @@ function routes(): string[] {
   return walk((app.router as unknown as { stack: Layer[] }).stack, '');
 }
 
-test('every route is known: public, signed by Clerk, or checked below', () => {
-  const others = ['GET /health/live', 'GET /health/ready', 'POST /webhooks/clerk'];
+test('every route is known: public, signed by Clerk, for visitors, or checked below', () => {
+  const others = [
+    // Visitors have their own separation tests in widget.test.ts.
+    'GET /visitor/sites',
+    'GET /visitor/logo',
+    'POST /visitor/sessions',
+    'POST /visitor/questions',
+    'GET /health/live',
+    'GET /health/ready',
+    'POST /webhooks/clerk',
+  ];
   expect(routes().sort()).toEqual([...others, ...Object.keys(CHECKS)].sort());
 });
 
@@ -145,7 +230,7 @@ test.each(Object.entries(CHECKS))(
 
 test.each(Object.keys(CHECKS))('%s needs sign-in', async (route) => {
   const [method = '', path = ''] = route.split(' ');
-  const name = method.toLowerCase() as 'get' | 'post' | 'delete';
+  const name = method.toLowerCase() as 'get' | 'post' | 'put' | 'delete';
   expect((await request(app)[name](path)).status).toBe(401);
 });
 

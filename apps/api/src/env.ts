@@ -21,6 +21,17 @@ const origin = z.string().refine((value) => {
   return url.origin === value && (url.protocol === 'https:' || (url.protocol === 'http:' && local));
 }, 'must be an exact https origin, or http://localhost with a port');
 
+/** Values with commas between them. */
+const list = z
+  .string()
+  .default('')
+  .transform((text) =>
+    text
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean),
+  );
+
 export const apiEnv = modelEnv.extend({
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
@@ -31,16 +42,12 @@ export const apiEnv = modelEnv.extend({
     .string()
     .regex(/^whsec_[A-Za-z0-9+/=]{24,}$/, 'must start with whsec_')
     .optional(),
-  /** Who may use the AI: addresses with commas between them. Empty means nobody. */
-  APPROVED_EMAILS: z
-    .string()
-    .default('')
-    .transform((list) =>
-      list
-        .split(',')
-        .map((email) => email.trim().toLowerCase())
-        .filter(Boolean),
-    ),
+  /** Who may use the AI. Empty means nobody. */
+  APPROVED_EMAILS: list,
+  /** Websites of our own demo page. They need no proof of control. Empty in production. */
+  DEV_SITES: list.pipe(z.array(origin)),
+  /** Signs the tokens of website visitors. */
+  VISITOR_TOKEN_SECRET: z.string().min(32),
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z
     .string({ error: 'is missing. See "Set up Clerk" in README.md' })
     .transform((key, context) => {

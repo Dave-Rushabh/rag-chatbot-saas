@@ -89,7 +89,8 @@ export function deleteOwnerOnce(
     if (!rows[0]) return [];
     await setOwner(client, rows[0].id);
     const files = await client.query<{ key: string }>(
-      'SELECT storage_key AS key FROM document_versions',
+      `SELECT storage_key AS key FROM document_versions
+       UNION ALL SELECT logo_key FROM bots WHERE logo_key IS NOT NULL`,
     );
     await client.query('DELETE FROM owners WHERE id = $1', [rows[0].id]);
     return files.rows.map((row) => row.key);
