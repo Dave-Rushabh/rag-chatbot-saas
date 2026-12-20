@@ -1,16 +1,39 @@
-import { withOwner, type Logger, type Pool } from '@rag/shared';
+import { LIMITS, withOwner, type Logger } from '@rag/shared';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
-import { AuthError, requireOwner, type AuthOptions } from './auth.js';
+import { z } from 'zod';
+import { answerQuestion, type AnswerServices } from './answer.js';
+import {
+  requireApproval,
+  requireOwner,
+  requireRecentSecondFactor,
+  sessionOf,
+  type AuthOptions,
+} from './auth.js';
+import {
+  addDocument,
+  cleanTitle,
+  deleteDocument,
+  getBotId,
+  listDocuments,
+  type DocumentServices,
+} from './documents.js';
+import { ApiError } from './errors.js';
+import type { RateLimiter } from './rate-limit.js';
 
-export interface AppOptions {
-  pool: Pool;
+export interface AppOptions extends DocumentServices, AnswerServices {
   pingRedis: () => Promise<unknown>;
   auth: AuthOptions;
+  limit: RateLimiter;
   log: Logger;
 }
 
-export function createApp({ pool, pingRedis, auth, log }: AppOptions) {
+const questionBody = z.strictObject({
+  question: z.string().trim().min(3).max(LIMITS.questionCharacters),
+});
+
+export function createApp(options: AppOptions) {
+  const { pool, pingRedis, auth, limit, log } = options;
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -40,16 +63,69 @@ export function createApp({ pool, pingRedis, auth, log }: AppOptions) {
   });
 
   v1.get('/me', async (_req, res) => {
-    const clerkUserId = res.locals.clerkUserId;
-    if (!clerkUserId) throw new AuthError('not_signed_in', 401);
-    const body = await withOwner(pool, clerkUserId, async (client, owner) => {
+    const session = sessionOf(res);
+    const body = await withOwner(pool, session.clerkUserId, async (client, owner) => {
       const { rows } = await client.query<{ available: number }>(
         `SELECT coalesce(sum(remaining), 0)::int AS available
          FROM credit_batches WHERE expires_at > now()`,
       );
       return { id: owner.id, createdAt: owner.createdAt, credits: rows[0]?.available ?? 0 };
     });
-    res.json(body);
+    res.json({ ...body, approved: session.approved, model: options.model.name });
+  });
+
+  v1.get('/documents', async (_req, res) => {
+    res.json({ documents: await listDocuments(pool, sessionOf(res).clerkUserId) });
+  });
+
+  v1.post(
+    '/documents',
+    requireApproval,
+    // Counted before the file is read, so a refused upload costs almost nothing.
+    async (_req, res, next) => {
+      const key = `upload:${sessionOf(res).clerkUserId}`;
+      if (!(await limit(key, LIMITS.uploadsPerHour, 3600))) throw new ApiError(429, 'slow_down');
+      next();
+    },
+    express.raw({ type: 'application/pdf', limit: LIMITS.fileBytes, inflate: false }),
+    async (req, res) => {
+      const data: unknown = req.body;
+      if (!Buffer.isBuffer(data)) throw new ApiError(415, 'not_a_pdf');
+      const title = cleanTitle(req.get('x-file-name'));
+      const document = await addDocument(options, sessionOf(res).clerkUserId, { title, data });
+      res.status(202).json(document);
+    },
+  );
+
+  // An owner who is no longer approved can still delete their data.
+  v1.delete('/documents/:id', requireRecentSecondFactor, async (req, res) => {
+    const id = z.uuid().safeParse(req.params.id);
+    if (!id.success) throw new ApiError(404, 'not_found');
+    await deleteDocument(options, sessionOf(res).clerkUserId, id.data);
+    res.status(204).end();
+  });
+
+  v1.post('/questions', requireApproval, express.json({ limit: '8kb' }), async (req, res) => {
+    const body = questionBody.safeParse(req.body);
+    if (!body.success) throw new ApiError(400, 'bad_question');
+    const { clerkUserId } = sessionOf(res);
+    const allowed =
+      (await limit(`ask:${clerkUserId}`, LIMITS.questionsPerMinute, 60)) &&
+      (await limit(`ask:${clerkUserId}`, LIMITS.questionsPerDay, 86_400));
+    if (!allowed) throw new ApiError(429, 'slow_down');
+
+    const bot = await withOwner(pool, clerkUserId, async (client, owner) => ({
+      ownerId: owner.id,
+      botId: await getBotId(client, owner.id),
+    }));
+    const { answer, sources } = await answerQuestion(options, {
+      ...bot,
+      question: body.data.question,
+    });
+    res.json({
+      answer,
+      sources: sources.map(({ title, page, text }) => ({ title, page, text })),
+    });
   });
 
   app.use('/v1', v1);
@@ -59,8 +135,15 @@ export function createApp({ pool, pingRedis, auth, log }: AppOptions) {
   });
 
   const onError: ErrorRequestHandler = (error: unknown, req, res, _next) => {
-    if (error instanceof AuthError) {
+    if (error instanceof ApiError) {
       res.status(error.status).json({ error: error.code });
+      return;
+    }
+    // Express reports a body that is too large or broken with its own 4xx error.
+    const status = z.object({ status: z.int().min(400).max(499) }).safeParse(error);
+    if (status.success) {
+      const code = status.data.status === 413 ? 'too_large' : 'bad_request';
+      res.status(status.data.status).json({ error: code });
       return;
     }
     // The caller gets no details. They can contain SQL or internal addresses.

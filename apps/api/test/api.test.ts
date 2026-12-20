@@ -1,9 +1,9 @@
-import { createLogger } from '@rag/shared';
+import { createLogger, FakeChatModel, FakeEmbedder, PgVectorStore } from '@rag/shared';
 import { generateKeyPair, SignJWT } from 'jose';
 import request from 'supertest';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createTestDatabase } from '../../../packages/shared/test/database.js';
-import { createApp } from '../src/app.js';
+import { createApp, type AppOptions } from '../src/app.js';
 import { createSignInStub } from './sign-in-stub.js';
 
 process.env['LOG_LEVEL'] = 'silent';
@@ -13,15 +13,29 @@ let stub: Awaited<ReturnType<typeof createSignInStub>>;
 let app: ReturnType<typeof createApp>;
 let redisUp = true;
 
-beforeAll(async () => {
-  db = await createTestDatabase();
-  stub = await createSignInStub();
-  app = createApp({
+const makeApp = (changes: Partial<AppOptions> = {}) =>
+  createApp({
     pool: db.pool,
     pingRedis: () => (redisUp ? Promise.resolve() : Promise.reject(new Error('down'))),
     auth: stub.auth,
     log: createLogger('test'),
+    limit: () => Promise.resolve(true),
+    files: {
+      put: () => Promise.resolve(),
+      get: () => Promise.reject(new Error('unused')),
+      remove: () => Promise.resolve(),
+    },
+    queue: { add: () => Promise.resolve() },
+    store: new PgVectorStore(db.pool),
+    model: new FakeChatModel(),
+    embedder: new FakeEmbedder(),
+    ...changes,
   });
+
+beforeAll(async () => {
+  db = await createTestDatabase();
+  stub = await createSignInStub();
+  app = makeApp();
 });
 afterAll(() => db.drop());
 
@@ -97,11 +111,8 @@ test('every /v1 address needs sign-in, also ones that do not exist', async () =>
 });
 
 test('a database failure is not described to the caller', async () => {
-  const broken = createApp({
+  const broken = makeApp({
     pool: { connect: () => Promise.reject(new Error('password for db-host')) } as never,
-    pingRedis: () => Promise.resolve(),
-    auth: stub.auth,
-    log: createLogger('test'),
   });
   const reply = await request(broken)
     .get('/v1/me')
