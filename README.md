@@ -211,6 +211,7 @@ flowchart LR
 | `apps/widget`     | The script for customers' websites, the chat window, and the demo shop           |
 | `packages/shared` | Database access, migrations, models, settings, logging and the swappable "ports" |
 | `evals`           | The sample documents, their questions, and the real-model test                   |
+| `load`            | The load test                                                                    |
 
 ### Sign-in with two-factor login
 
@@ -477,7 +478,7 @@ erDiagram
 - **The database enforces customer separation.** Each request runs in a transaction that names its owner, and row-level security hides all other rows. A query with a forgotten `WHERE` still leaks nothing. The app's database role owns no tables, so it cannot switch this off.
 - **Foreign keys include the owner.** PostgreSQL ignores row-level security when it checks foreign keys. Without `owner_id` in the key, an owner could link a document to another owner's bot.
 - **The API checks the token itself.** It does not trust the dashboard. It also requires that the second factor was used, so two-factor login stays required even if someone turns off the setting in Clerk.
-- **The app cannot write credits.** It can only call database functions that each do one complete step, such as "reserve one credit". A mistake in the API cannot invent or lose credits, and the balance always equals the sum of the history.
+- **The app cannot write credits.** It can only call database functions that each do one complete step, such as "reserve one credit". The API cannot change a balance in any other way, and tests check that the balance equals the sum of the history.
 - **Reserve first, settle later.** The credit is taken before the slow model call, so ten questions at once cannot use three credits ten times. No database connection is held while the model works.
 - **"I don't know" is free.** The bot then has no reason to guess.
 - **Payment happens on the provider's page.** No payment script runs on the dashboard, and no card number reaches this project.

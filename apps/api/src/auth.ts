@@ -66,7 +66,7 @@ export async function verifyOwnerToken(token: string, options: AuthOptions): Pro
 
   // Custom claims from "Customize session token" in Clerk. Missing claims mean not approved.
   const approved =
-    emailVerified === true &&
+    (emailVerified === true || emailVerified === 'true') && // signed by Clerk in both cases
     typeof email === 'string' &&
     options.approvedEmails.includes(email.toLowerCase());
   return { clerkUserId: sub, approved, secondFactorAge };
