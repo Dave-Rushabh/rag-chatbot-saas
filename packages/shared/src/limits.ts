@@ -13,6 +13,8 @@ export const LIMITS = {
   questionsPerDay: 200,
   sitesPerOwner: 10,
   activeKeysPerOwner: 5,
+  /** Different websites in the list of copied script tags. */
+  blockedSitesPerOwner: 50,
   logoBytes: 100 * 1024,
   /** Limits for visitors of a customer's website. "Address" is the network address. */
   visitor: {
@@ -21,5 +23,6 @@ export const LIMITS = {
     questionsPerSessionPerMinute: 6,
     questionsPerAddressPerMinute: 12,
     questionsPerAddressPerDay: 100,
+    blockedReportsPerAddressPerHour: 20,
   },
 } as const;

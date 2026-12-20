@@ -2,7 +2,7 @@ import { toVector, withOwner, withOwnerId, type Embedder, type Pool } from '@rag
 import { ApiError } from './errors.js';
 import type { Visitor } from './visitor.js';
 
-/** What needs the owner's attention: open questions, bad replies and messages. */
+/** What needs the owner's attention: open questions, bad replies, messages and copied tags. */
 export async function readInbox(pool: Pool, clerkUserId: string) {
   return withOwner(pool, clerkUserId, async (client) => {
     const replies = await client.query<{ answer: string | null }>(
@@ -17,11 +17,16 @@ export async function readInbox(pool: Pool, clerkUserId: string) {
     const ownAnswers = await client.query(
       'SELECT id, question, answer FROM owner_answers ORDER BY created_at DESC, id LIMIT 100',
     );
+    const blocked = await client.query(
+      `SELECT id, origin, tries, last_seen AS "lastSeen" FROM blocked_sites
+       ORDER BY last_seen DESC, id`,
+    );
     return {
       unanswered: replies.rows.filter((reply) => reply.answer === null),
       unhelpful: replies.rows.filter((reply) => reply.answer !== null),
       messages: messages.rows as unknown[],
       ownAnswers: ownAnswers.rows as unknown[],
+      blocked: blocked.rows as unknown[],
     };
   });
 }
@@ -65,6 +70,9 @@ export const closeReply = (pool: Pool, clerkUserId: string, id: string) =>
   changeOne(pool, clerkUserId, 'UPDATE replies SET done = true WHERE id = $1', id);
 export const deleteMessage = (pool: Pool, clerkUserId: string, id: string) =>
   changeOne(pool, clerkUserId, 'DELETE FROM contact_messages WHERE id = $1', id);
+/** Hides a website from the list. It comes back when it tries again. */
+export const deleteBlockedSite = (pool: Pool, clerkUserId: string, id: string) =>
+  changeOne(pool, clerkUserId, 'DELETE FROM blocked_sites WHERE id = $1', id);
 export const deleteOwnAnswer = (pool: Pool, clerkUserId: string, id: string) =>
   changeOne(pool, clerkUserId, 'DELETE FROM owner_answers WHERE id = $1', id);
 

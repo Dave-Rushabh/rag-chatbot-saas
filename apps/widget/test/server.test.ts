@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { createWidgetServer } from '../dist/server/app.js';
 import current from '../releases/current.json';
 
@@ -74,9 +74,14 @@ test('the browser is told to show the chat only on verified websites', async () 
   expect(refused.status).toBe(403);
   expect(refused.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
   sites = ['https://shop.example.com'];
+  // The API leaves out the owner's own website, so this report does nothing there.
+  await vi.waitFor(() => {
+    expect(received.at(-1)?.url).toBe('/visitor/blocked');
+  });
 });
 
 test('the chat page is not even sent to another website', async () => {
+  received = [];
   for (const referer of [
     'https://competitor.example/',
     'https://shop.example.com.competitor.example/',
@@ -89,6 +94,15 @@ test('the chat page is not even sent to another website', async () => {
     expect([referer, reply.status]).toEqual([referer, 403]);
     expect(await reply.text()).not.toContain('<');
   }
+  // The owner hears about real websites only, and only once for each try.
+  const reports = () => received.filter((item) => item.url === '/visitor/blocked');
+  await vi.waitFor(() => {
+    expect(reports().map(({ body }) => JSON.parse(body) as unknown)).toHaveLength(4);
+  });
+  expect(reports().map(({ body }) => JSON.parse(body) as unknown)).toContainEqual({
+    key: KEY,
+    site: 'https://competitor.example',
+  });
   const { referer } = SHOP;
   expect((await frame(url, undefined, { referer })).status).toBe(403);
   const opened = { referer, 'sec-fetch-dest': 'document' };

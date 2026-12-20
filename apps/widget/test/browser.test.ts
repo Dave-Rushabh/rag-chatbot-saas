@@ -277,6 +277,9 @@ async function chatAppears(address: string): Promise<boolean> {
 
 test('another seller cannot use a copied script tag, also not on their own verified website', async () => {
   expect(await chatAppears(`${competitorOrigin}/`)).toBe(false);
+  expect((await readInbox(db.pool, OWNER)).blocked).toMatchObject([
+    { origin: competitorOrigin, tries: 1 },
+  ]);
   pageKey = competitorKey; // with their own key, the same page works
   expect(await chatAppears(`${competitorOrigin}/`)).toBe(true);
 });

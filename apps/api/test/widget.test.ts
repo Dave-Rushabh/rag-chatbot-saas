@@ -216,6 +216,47 @@ test('a visitor token is refused when it is changed, expired or of another kind'
   expect(asOwner.status).toBe(401);
 });
 
+test('the owner sees where the script tag was copied to', async () => {
+  const shop = await makeShop();
+  const other = await makeShop();
+  const inbox = async (claims = shop.claims) =>
+    (
+      (
+        await request(app)
+          .get('/v1/inbox')
+          .set('Authorization', `Bearer ${await stub.token(claims)}`)
+      ).body as { blocked: { id: string; origin: string; tries: number }[] }
+    ).blocked;
+  const report = (site: string, key = shop.key) => visit('blocked', { key, site });
+
+  for (let i = 0; i < 3; i += 1) await report('https://copy.example');
+  await report(SITE); // the owner's own website
+  await report(SITE.replace('https', 'http'));
+  await call(shop.claims, 'post', '/sites', { origin: 'https://soon.example.com' });
+  await report('https://soon.example.com'); // still waits for its proof
+  for (const bad of ['null', '', 'file://', 'https://a.example/<b>', `https://${'a'.repeat(280)}`])
+    expect((await report(bad)).status).toBe(204);
+  expect((await report('https://copy.example', `pub_${'x'.repeat(32)}`)).status).toBe(204);
+  const found = await inbox();
+  expect(found).toMatchObject([{ origin: 'https://copy.example', tries: 3 }]);
+  expect(await inbox(other.claims)).toEqual([]);
+
+  await request(app)
+    .delete(`/v1/inbox/blocked/${found[0]?.id ?? ''}`)
+    .set('Authorization', `Bearer ${await stub.token(shop.claims)}`)
+    .expect(204);
+  expect(await inbox()).toEqual([]);
+
+  // A program that invents websites cannot fill the list without end.
+  for (let i = 0; i < LIMITS.blockedSitesPerOwner + 3; i += 1) {
+    await report(`https://fake${i}.example`);
+  }
+  expect(await inbox()).toHaveLength(LIMITS.blockedSitesPerOwner);
+  const limited = createApp({ ...options, limit: () => Promise.resolve(false) });
+  const body = { key: shop.key, site: 'https://late.example' };
+  expect((await visit('blocked', body, undefined, limited)).status).toBe(429);
+});
+
 test('a visitor token works only in the network where it was made', async () => {
   const shop = await makeShop();
   const from = (address: string, path: string, body: object, token = '') =>
