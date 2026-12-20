@@ -1,6 +1,6 @@
 # Roadmap
 
-Stages 0 to 2 are built. The stages below them do not exist yet.
+Stages 0 to 3 are built. The stages below them do not exist yet.
 
 ## Done: stage 0, the setup
 
@@ -14,15 +14,9 @@ Left for later: scanned PDFs, replacing a document with a new version, and keywo
 
 Every route has a test in which one owner tries to reach another owner's data. The real scores are in the README, also where they are low. They are printed when the code for answers changes, not on every change, because a run takes about half an hour without a graphics card.
 
-## Stage 3: script tag, website verification, branding, visitor limits
+## Done: stage 3, script tag, website verification, branding, visitor limits
 
-- The owner proves control of a website with a one-time file or DNS record
-- The chat iframe on its own origin, and short-lived visitor tokens
-- Widget keys that can be replaced and cancelled, with each change in the audit log
-- A switch to disable a bad widget version, and a written rollback test
-- Limits per visitor, address and bot
-
-Done when: the bot runs on a separate test website, and refuses an unverified one.
+Left for later: checking a verified website again after some months, and more than one bot per owner.
 
 ## Stage 4: credits, dashboard, payments
 
