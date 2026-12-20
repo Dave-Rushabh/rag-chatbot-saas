@@ -1,6 +1,13 @@
 import pg from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { migrate, withOwner } from '../src/index.js';
+import {
+  FakeEmbedder,
+  migrate,
+  PgVectorStore,
+  toVector,
+  withOwner,
+  withOwnerId,
+} from '../src/index.js';
 import { createTestDatabase } from './database.js';
 
 let db: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -16,7 +23,9 @@ const CUSTOMER_TABLES = [
   'credit_ledger',
   'document_versions',
   'documents',
+  'passages',
 ];
+const [VECTOR = []] = await new FakeEmbedder().embed(['price list']);
 
 beforeAll(async () => {
   db = await createTestDatabase();
@@ -39,9 +48,23 @@ beforeAll(async () => {
         "INSERT INTO documents (owner_id, bot_id, title) VALUES ($1, $2, 'Price list') RETURNING id",
         [owner.id, person.botId],
       );
-      await client.query(
-        'INSERT INTO document_versions (owner_id, document_id, version, sha256) VALUES ($1, $2, 1, $3)',
+      const version = await client.query<{ id: string }>(
+        `INSERT INTO document_versions (owner_id, document_id, version, sha256)
+         VALUES ($1, $2, 1, $3) RETURNING id`,
         [owner.id, document.rows[0]?.id, 'a'.repeat(64)],
+      );
+      await client.query(
+        `INSERT INTO passages
+           (owner_id, bot_id, document_id, version_id, page, content, embedding_model, embedding)
+         VALUES ($1, $2, $3, $4, 1, $5, 'fake', $6)`,
+        [
+          owner.id,
+          person.botId,
+          document.rows[0]?.id,
+          version.rows[0]?.id,
+          `Prices of ${person.clerkId}`,
+          toVector(VECTOR),
+        ],
       );
     });
     // The app may not create credits, so the test uses the database owner for this part.
@@ -77,6 +100,33 @@ test('an owner sees only their own row in owners', async () => {
     client.query<{ id: string }>('SELECT id FROM owners'),
   );
   expect(rows).toEqual([{ id: asha.id }]);
+});
+
+test('a search finds only passages of the owner and bot that ask', async () => {
+  const store = new PgVectorStore(db.pool);
+  const search = (ownerId: string, botId: string) =>
+    store.search({
+      ownerId,
+      botId,
+      vector: VECTOR,
+      embeddingModel: 'fake',
+      limit: 10,
+      minSimilarity: -1,
+    });
+  expect((await search(asha.id, asha.botId)).map((item) => item.text)).toEqual([
+    'Prices of user_asha',
+  ]);
+  expect(await search(asha.id, ravi.botId)).toEqual([]);
+  expect(await search(ravi.id, asha.botId)).toEqual([]);
+});
+
+test('a background job for one owner cannot see or change another owner', async () => {
+  await withOwnerId(db.pool, asha.id, async (client) => {
+    const { rows } = await client.query<{ owner_id: string }>('SELECT owner_id FROM passages');
+    expect(rows).toEqual([{ owner_id: asha.id }]);
+    const update = await client.query("UPDATE bots SET name = 'x' WHERE id = $1", [ravi.botId]);
+    expect(update.rowCount).toBe(0);
+  });
 });
 
 test('no owner set means no rows at all', async () => {

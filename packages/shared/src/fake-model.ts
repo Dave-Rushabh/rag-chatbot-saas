@@ -1,13 +1,22 @@
 import { createHash } from 'node:crypto';
 import type { ChatModel, ChatReply, Embedder, Passage } from './ports.js';
 
-const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+const COMMON = new Set(
+  'the and for are you your our with what when where who how does can'.split(' '),
+);
+
+const words = (text: string) =>
+  new Set(
+    (text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((word) => !COMMON.has(word)),
+  );
 
 /**
  * Not AI. It always gives the same output for the same input, so tests and CI need no
  * model download. It returns the passage that shares the most words with the question.
  */
 export class FakeChatModel implements ChatModel {
+  readonly name = 'fake';
+
   reply(question: string, passages: Passage[]): Promise<ChatReply> {
     const asked = words(question);
     let best: { passage: Passage; score: number } | undefined;
@@ -21,17 +30,25 @@ export class FakeChatModel implements ChatModel {
   }
 }
 
-/** Turns each word into a fixed position, then scales the vector to length 1. */
+/** Gives each word a fixed position in the vector, then scales the vector to length 1. */
 export class FakeEmbedder implements Embedder {
-  readonly dimensions = 64;
+  readonly name = 'fake';
+  readonly minSimilarity = 0.05;
 
-  embed(text: string): Promise<number[]> {
-    const vector = new Array<number>(this.dimensions).fill(0);
-    for (const word of words(text)) {
-      const index = createHash('sha256').update(word).digest().readUInt32BE(0) % this.dimensions;
-      vector[index] = (vector[index] ?? 0) + 1;
-    }
-    const length = Math.hypot(...vector) || 1;
-    return Promise.resolve(vector.map((value) => value / length));
+  embed(texts: string[]): Promise<number[][]> {
+    return Promise.resolve(
+      texts.map((text) => {
+        const vector = new Array<number>(768).fill(0);
+        // Keeps a text without known words valid: a vector of zeros has no direction.
+        vector[0] = 0.01;
+        for (const word of words(text)) {
+          const hash = createHash('sha256').update(word).digest().readUInt32BE(0);
+          const index = 1 + (hash % 767);
+          vector[index] = (vector[index] ?? 0) + 1;
+        }
+        const length = Math.hypot(...vector);
+        return vector.map((value) => value / length);
+      }),
+    );
   }
 }

@@ -1,13 +1,11 @@
 /**
  * Small interfaces ("ports") around every outside part, so each one can be swapped
  * without touching the rest of the code.
- *
- * Stage 0 has a real implementation of ChatModel and Embedder only: the fake ones used
- * in tests (fake-model.ts). The others describe the shape that later stages fill in.
  */
 
 export interface Passage {
   documentId: string;
+  title: string;
   page: number;
   text: string;
 }
@@ -15,44 +13,49 @@ export interface Passage {
 export interface ChatReply {
   /** null means "I don't know". */
   answer: string | null;
+  /** The passages that the answer came from. */
   sources: Passage[];
 }
 
-/** Stage 1: Ollama. Later: Amazon Bedrock. */
+/** Ollama (ollama.ts), or the fake one for tests (fake-model.ts). Later: Amazon Bedrock. */
 export interface ChatModel {
+  readonly name: string;
   reply(question: string, passages: Passage[]): Promise<ChatReply>;
 }
 
-/** Stage 1: Ollama. */
+/** Ollama, or the fake one for tests. */
 export interface Embedder {
-  readonly dimensions: number;
-  embed(text: string): Promise<number[]>;
+  readonly name: string;
+  /** Passages less similar to the question than this are ignored. It differs per model. */
+  readonly minSimilarity: number;
+  embed(texts: string[], kind: 'question' | 'passage'): Promise<number[][]>;
 }
 
-/** Stage 1: pgvector. Every call names the owner, and row-level security checks it again. */
+/** pgvector (vector-store.ts). Every call names the owner, and row-level security checks it. */
 export interface VectorStore {
-  add(
-    ownerId: string,
-    botId: string,
-    items: { passage: Passage; vector: number[] }[],
-  ): Promise<void>;
-  search(ownerId: string, botId: string, vector: number[], limit: number): Promise<Passage[]>;
-  removeDocument(ownerId: string, documentId: string): Promise<void>;
+  search(input: {
+    ownerId: string;
+    botId: string;
+    embeddingModel: string;
+    vector: number[];
+    limit: number;
+    minSimilarity: number;
+  }): Promise<Passage[]>;
 }
 
-/** Stage 1: a local Docker volume. Keys are random and never use the uploaded file name. */
+/** A folder on disk (files.ts). Keys are random and never use the uploaded file name. */
 export interface FileStore {
   put(key: string, data: Uint8Array): Promise<void>;
   get(key: string): Promise<Uint8Array>;
   remove(key: string): Promise<void>;
 }
 
-/** Stage 1: BullMQ on Redis. */
+/** BullMQ on Redis (created in apps/api/src/main.ts). */
 export interface JobQueue<Job> {
   add(job: Job): Promise<void>;
 }
 
-/** Stage 4: a fake provider first, then Razorpay test mode. */
+/** Not built yet. Stage 4: a fake provider first, then Razorpay test mode. */
 export interface PaymentProvider {
   createOrder(input: { ownerId: string; planId: string }): Promise<{ orderId: string }>;
   /** Must check the signature on the raw body. Returns null when it does not match. */
