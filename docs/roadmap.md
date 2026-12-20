@@ -1,20 +1,19 @@
 # Roadmap
 
-Stage 0, the setup, is the current state. Nothing below exists yet.
+Stages 0 and 1 are built. Nothing below them exists yet.
 
-## Stage 1: upload a PDF, ask, get an answer with its source
+## Done: stage 0, the setup
 
-- Upload with checks on real file type, size and page count, under a random file name
-- The worker reads the PDF in a container without internet access, splits it and stores vectors
-- Ollama writes the answer. It shows the source and page, or says "I don't know"
-- Only approved email addresses may use the AI, checked on the server
+## Done: stage 1, upload a PDF, ask, get an answer with its source
 
-Done when: it answers 10 questions from one PDF.
+The goal was 10 correct answers from one PDF. The measured result is in the README.
+
+Left for later: scanned PDFs, replacing a document with a new version, and keyword search next to meaning search.
 
 ## Stage 2: customer separation in every feature, and 50 test questions
 
 - A test for every new table, file and route: one owner cannot reach another's data
-- Clerk webhooks with signature checks, where a repeated message changes nothing
+- Delete an owner's data when they delete their Clerk account, through Clerk webhooks with signature checks, where a repeated message changes nothing
 - 50 questions: 30 answerable, 10 not in the documents, 5 follow-ups and 5 bias pairs
 
 Done when: real scores are printed on every code change, also when they are low.
@@ -34,7 +33,7 @@ Done when: the bot runs on a separate test website, and refuses an unverified on
 - Reserve, spend and refund credits, using the batch that expires first
 - Dashboard: balance, expiry dates, usage, unanswered questions, thumbs-down replies
 - Fake payments first, then Razorpay test mode
-- The owner signs in again before buying credits or deleting data
+- The owner verifies again before buying credits
 
 Done when: a repeated payment message adds credits only once.
 
