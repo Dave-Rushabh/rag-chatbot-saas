@@ -1,0 +1,44 @@
+{
+  "name": "rag-chatbot-saas",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build:shared && npm run build -w apps/api -w apps/worker -w apps/widget -w apps/web",
+    "build:shared": "npm run build -w packages/shared",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build:shared && npm run test --workspaces --if-present",
+    "test:browser": "npm run test:browser -w apps/widget",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "env:init": "node scripts/init-env.mjs",
+    "up": "npm run env:init && docker compose up --build --detach",
+    "down": "docker compose down",
+    "logs": "docker compose logs --follow --tail 100",
+    "db:up": "npm run env:init && docker compose -f compose.yaml -f compose.dev.yaml up --detach --wait postgres redis"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/supertest": "7.2.1",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "supertest": "7.3.2",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}
