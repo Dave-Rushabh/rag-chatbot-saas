@@ -144,3 +144,13 @@ export async function countQuestion(
     throw new ApiError(429, 'bot_is_resting');
   }
 }
+
+export async function countMessage(
+  { limit, tokenSecret }: VisitorServices,
+  visitor: Visitor,
+  rawAddress: string,
+): Promise<void> {
+  const address = addressKey(rawAddress, tokenSecret);
+  await requireRoom(limit, `message:${address}`, 3, 3600);
+  await requireRoom(limit, `message:${visitor.botId}`, 50, 86_400);
+}

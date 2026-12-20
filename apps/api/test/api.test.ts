@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createTestDatabase } from '../../../packages/shared/test/database.js';
 import { createApp, type AppOptions } from '../src/app.js';
+import { FakePayments } from '../src/payments.js';
 import { createSignInStub } from './sign-in-stub.js';
 
 process.env['LOG_LEVEL'] = 'silent';
@@ -29,6 +30,7 @@ const makeApp = (changes: Partial<AppOptions> = {}) =>
     store: new PgVectorStore(db.pool),
     model: new FakeChatModel(),
     embedder: new FakeEmbedder(),
+    payments: new FakePayments(),
     devSites: [],
     tokenSecret: new Uint8Array(32).fill(7),
     ...changes,
@@ -49,7 +51,7 @@ const me = (token?: string) => {
 test('a signed-in owner with two-factor login gets their own account', async () => {
   const first = await me(await stub.token());
   expect(first.status).toBe(200);
-  expect(first.body).toMatchObject({ credits: 0 });
+  expect(first.body).toMatchObject({ credits: 100 });
   expect(first.headers['cache-control']).toBe('no-store');
 
   const { id } = first.body as { id: string };

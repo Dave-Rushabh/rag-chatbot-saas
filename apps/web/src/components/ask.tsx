@@ -67,7 +67,8 @@ export function Ask() {
             {reply.sources.map((source, position) => (
               <details key={position}>
                 <summary>
-                  {source.title}, page {source.page}
+                  {source.title}
+                  {source.page > 0 && `, page ${source.page}`}
                 </summary>
                 <p>{source.text}</p>
               </details>

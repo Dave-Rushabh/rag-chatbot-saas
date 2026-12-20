@@ -6,7 +6,7 @@ This is a portfolio project, built in five stages. It uses free tools only and i
 
 ## What works today, and what does not
 
-**Works today (stages 0 to 3)**
+**Works today (stages 0 to 4)**
 
 - Sign-in with two-factor login (Clerk), and an approved-email list for everything that uses AI
 - A dashboard where the owner uploads PDFs, sees their status, asks questions and deletes them
@@ -19,11 +19,15 @@ This is a portfolio project, built in five stages. It uses free tools only and i
 - A chat window for other websites, added with one script tag. It has the owner's name, logo, color, first message and tone
 - Website verification: the chat runs only on websites that the owner has proved to control
 - Widget keys that can be replaced and cancelled, limits for visitors, and a demo shop to try it
+- Credits: 100 free ones, one per answer, returned for "I don't know" and for failures. The dashboard shows what is left, expiry dates, use and an estimate
+- Payments: simulated by default. Razorpay is built for **test mode only**, and was tested with a stand-in, never with the real Razorpay service
+- An inbox: open questions, answers that did not help, and messages from visitors. The owner can write the right answer, and the bot uses it next time
 - Docker images, GitHub Codespaces and automatic checks on every pull request
 
 **Not built yet**
 
-- Credits, payments and usage charts
+- Emails. Warnings about credits are shown in the dashboard only
+- Tax invoices and refunds of money
 - Scanned PDFs, more than one bot per owner, and a new version of an existing document (delete it and upload again)
 
 The diagrams below show the full design. Dashed lines and the word "planned" mark parts that do not exist yet. The order of work is in [docs/roadmap.md](docs/roadmap.md).
@@ -142,6 +146,14 @@ With this, deleting a Clerk account also deletes that owner's documents and data
 
 Without the secret, the address does not exist.
 
+### Razorpay test mode (optional)
+
+Payments are simulated unless you switch this on. The code refuses live keys.
+
+1. In the Razorpay dashboard, switch to **Test mode** and create an API key.
+2. Add a webhook for the event `payment_link.paid` with your website address and `/api/webhooks/razorpay`. Choose a long random secret. Razorpay must be able to reach the website, so the port must be public during the test.
+3. Add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` and `PAYMENT_PROVIDER=razorpay` as Codespaces secrets, and restart the codespace.
+
 ### Checklist: test sign-in by hand
 
 - [ ] Open the website. The public page shows without sign-in.
@@ -151,6 +163,8 @@ Without the secret, the address does not exist.
 - [ ] Finish the setup. The dashboard shows the upload form. If it says that you are not on the approved list, check the claims in step 5 and `APPROVED_EMAILS`.
 - [ ] Sign out and sign in again. Clerk asks for a code.
 - [ ] Upload the sample PDF and ask a question.
+- [ ] Buy a plan with a test payment. The credits go up once.
+- [ ] Ask something in the demo shop that is not in the documents. The question appears in the inbox.
 - [ ] Wait more than 10 minutes, then delete the document. Clerk asks for your code again.
 - [ ] If the dashboard says "Two-factor login is needed" right after the setup, sign out and in once. The API only accepts a session in which the second factor was used.
 
@@ -262,7 +276,7 @@ sequenceDiagram
   end
 ```
 
-### The life of one chat reply with credits (planned, stages 3 and 4)
+### The life of one chat reply with credits
 
 ```mermaid
 sequenceDiagram
@@ -273,21 +287,43 @@ sequenceDiagram
   participant Model
   Visitor->>Frame: Asks a question
   Frame->>API: Question with a short-lived token
-  API->>API: Check token and visitor limits
+  API->>API: Check token, website and limits
   API->>DB: Reserve 1 credit, from the batch that expires first
   alt No credits left
-    API-->>Frame: Show a contact form
+    API-->>Frame: No credits
+    Frame-->>Visitor: Contact form
   else Credit reserved
-    API->>DB: Find passages of this bot only
+    API->>DB: Find passages of this bot, and answers the owner wrote
     API->>Model: Question and passages
-    alt Answer found in the passages
+    alt Answer that matches its sources
       API->>DB: Mark the credit as spent
       API-->>Frame: Answer with source and page
-    else Not sure, or the call failed
-      API->>DB: Refund the credit
+    else I don't know, or the call failed
+      API->>DB: Give the credit back
       API-->>Frame: "I don't know", or a short error
     end
   end
+  Note over API,DB: If the API stops in between, the credit comes back after 10 minutes
+```
+
+### Buying credits
+
+```mermaid
+sequenceDiagram
+  actor Owner
+  participant API
+  participant DB as PostgreSQL
+  participant Pay as Razorpay (test) or the simulation
+  Owner->>API: Buy a plan (needs a recent second factor)
+  API->>DB: New payment. The price comes from the plans table
+  API->>Pay: Create a payment page
+  API-->>Owner: Address of the page
+  Owner->>Pay: Pays on the provider's own page
+  Pay->>API: Signed message
+  API->>API: Check the signature on the exact bytes
+  API->>DB: confirm_payment
+  DB->>DB: Known message? Known order? Already paid? Right amount?
+  DB->>DB: Add the credits once, with a line in the history
 ```
 
 ### The widget on a customer's website
@@ -349,6 +385,10 @@ erDiagram
   documents ||--|{ document_versions : has
   document_versions ||--o{ passages : "split into"
   credit_batches ||--o{ credit_ledger : "changes of"
+  owners ||--o{ payments : makes
+  bots ||--o{ replies : gave
+  bots ||--o{ owner_answers : "also uses"
+  bots ||--o{ contact_messages : received
   owners {
     uuid id PK
     text clerk_user_id UK
@@ -401,6 +441,19 @@ erDiagram
     int remaining
     timestamptz expires_at
   }
+  payments {
+    uuid owner_id FK
+    text order_id UK
+    int price_paise
+    timestamptz paid_at
+  }
+  replies {
+    uuid owner_id FK
+    uuid session_id
+    text question
+    text answer
+    boolean helpful
+  }
   credit_ledger {
     uuid owner_id FK
     uuid batch_id FK
@@ -420,8 +473,11 @@ erDiagram
 - **The database enforces customer separation.** Each request runs in a transaction that names its owner, and row-level security hides all other rows. A query with a forgotten `WHERE` still leaks nothing. The app's database role owns no tables, so it cannot switch this off.
 - **Foreign keys include the owner.** PostgreSQL ignores row-level security when it checks foreign keys. Without `owner_id` in the key, an owner could link a document to another owner's bot.
 - **The API checks the token itself.** It does not trust the dashboard. It also requires that the second factor was used, so two-factor login stays required even if someone turns off the setting in Clerk.
-- **The app role gets permissions late.** It still cannot create credits. It could not verify a website until stage 3 added the check.
-- **Swappable parts.** The model, vector store, file storage, queue and payments sit behind small interfaces in `packages/shared/src/ports.ts`. The payment part has no implementation yet.
+- **The app cannot write credits.** It can only call database functions that each do one complete step, such as "reserve one credit". A mistake in the API cannot invent or lose credits, and the balance always equals the sum of the history.
+- **Reserve first, settle later.** The credit is taken before the slow model call, so ten questions at once cannot use three credits ten times. No database connection is held while the model works.
+- **"I don't know" is free.** The bot then has no reason to guess.
+- **Payment happens on the provider's page.** No payment script runs on the dashboard, and no card number reaches this project.
+- **Swappable parts.** The model, vector store, file storage, queue and payments sit behind small interfaces in `packages/shared/src/ports.ts`. Payments have two versions, in `apps/api/src/payments.ts`.
 - **A fake model for tests.** It returns the passage that shares the most words with the question. It is not AI, and no quality number will ever be based on it.
 - **A passage never crosses a page.** This makes the page number next to an answer always true.
 - **Three chances to say "I don't know".** No close passage, the model says so, or the answer contains a number or words that are not in its sources. The last check is plain code. It cannot catch a wrong meaning, such as a missing "not".

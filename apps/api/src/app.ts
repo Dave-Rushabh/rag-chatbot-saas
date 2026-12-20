@@ -19,6 +19,9 @@ import {
   type DocumentServices,
 } from './documents.js';
 import { ApiError } from './errors.js';
+import { addAccountRoutes } from './account-routes.js';
+import { grantFreeCredits } from './credits.js';
+import { paymentWebhook, type PaymentServices } from './payments.js';
 import { clerkWebhook } from './clerk-webhook.js';
 import { questionBody } from './questions.js';
 import type { VisitorServices } from './visitor.js';
@@ -27,7 +30,7 @@ import type { SiteServices } from './widget-settings.js';
 import type { RateLimiter } from './rate-limit.js';
 
 export interface AppOptions
-  extends DocumentServices, AnswerServices, SiteServices, VisitorServices {
+  extends DocumentServices, AnswerServices, SiteServices, VisitorServices, PaymentServices {
   /** Without it, the webhook address answers 404. */
   clerkWebhookSecret?: string | undefined;
   pingRedis: () => Promise<unknown>;
@@ -69,6 +72,7 @@ export function createApp(options: AppOptions) {
   v1.get('/me', async (_req, res) => {
     const session = sessionOf(res);
     const body = await withOwner(pool, session.clerkUserId, async (client, owner) => {
+      if (session.approved) await grantFreeCredits(client);
       const { rows } = await client.query<{ available: number }>(
         `SELECT coalesce(sum(remaining), 0)::int AS available
          FROM credit_batches WHERE expires_at > now()`,
@@ -131,14 +135,19 @@ export function createApp(options: AppOptions) {
   });
 
   addOwnerWidgetRoutes(v1, options);
+  addAccountRoutes(v1, options);
   app.use('/v1', v1);
   app.use(createVisitorRouter(options));
 
-  // Not signed in with a token: the message itself carries a signature.
+  // Not signed in with a token: these messages carry a signature.
+  const signed = express.raw({ type: 'application/json', limit: '256kb', inflate: false });
+  if (options.payments.name === 'razorpay') {
+    app.post('/webhooks/razorpay', signed, paymentWebhook(options));
+  }
   if (options.clerkWebhookSecret) {
     app.post(
       '/webhooks/clerk',
-      express.raw({ type: 'application/json', limit: '256kb', inflate: false }),
+      signed,
       clerkWebhook({ ...options, secret: options.clerkWebhookSecret }),
     );
   }

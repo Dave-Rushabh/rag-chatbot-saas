@@ -19,7 +19,8 @@ interface Turn {
 const MESSAGES: Record<string, string> = {
   slow_down: 'That was a lot of questions. Please wait a minute.',
   bot_is_resting: 'The assistant has reached its limit for today. Please contact us directly.',
-  no_credits: 'The assistant is not available now. Please contact us directly.',
+  no_credits: 'I cannot answer now. Leave a message, and the owner will see it.',
+  bad_message: 'Please check your email address and message.',
   bad_question: 'Please write a question of 3 to 500 characters.',
   not_allowed_here: 'The chat is not available on this website.',
 };
@@ -79,21 +80,63 @@ async function ask(question: string) {
     if (reply.status !== 200) {
       const code = (reply.body as { error?: string }).error ?? '';
       waiting.remove();
+      if (code === 'no_credits') showContactForm();
       show('bot', MESSAGES[code] ?? 'Something went wrong. Please try again.');
       return;
     }
-    const { answer, sources } = reply.body as {
+    const { id, answer, sources } = reply.body as {
+      id: string;
       answer: string | null;
       sources: { title: string; page: number }[];
     };
     waiting.remove();
     show('bot', answer ?? "I don't know. I could not find this in the documents.");
-    for (const source of sources) show('source', `Source: ${source.title}, page ${source.page}`);
+    for (const { title, page } of sources) {
+      show('source', page > 0 ? `Source: ${title}, page ${page}` : `Source: ${title}`);
+    }
+    if (answer !== null) showRating(id);
     history.push({ question, answer: answer?.slice(0, 1000) ?? null });
   } catch {
     waiting.remove();
     show('bot', 'The connection was lost. Please try again.');
   }
+}
+
+/** Tells the owner that an answer was wrong. */
+function showRating(replyId: string) {
+  const button = document.createElement('button');
+  button.className = 'rating';
+  button.textContent = 'This did not help';
+  button.addEventListener('click', () => {
+    button.disabled = true;
+    void post(`/api/replies/${encodeURIComponent(replyId)}/rating`, { helpful: false }).then(
+      ({ status }) => {
+        button.textContent = status === 200 ? 'Thank you, the owner will see this' : 'Not sent';
+      },
+      () => {
+        button.textContent = 'Not sent';
+      },
+    );
+  });
+  get('log').append(button);
+}
+
+function showContactForm() {
+  get('form').hidden = true;
+  get('contact').hidden = false;
+}
+
+async function sendMessage() {
+  const email = (get('email') as HTMLInputElement).value;
+  const message = (get('message') as HTMLTextAreaElement).value;
+  const send = () => post('/api/messages', { email, message });
+  let reply = await send();
+  if (reply.status === 401 && (await startSession())) reply = await send();
+  const code = (reply.body as { error?: string }).error ?? '';
+  if (reply.status === 200) {
+    get('contact').hidden = true;
+    show('bot', 'Thank you. Your message was sent.');
+  } else show('bot', MESSAGES[code] ?? 'Your message was not sent. Please try again.');
 }
 
 function setOpen(open: boolean) {
@@ -141,6 +184,12 @@ async function start() {
     button.disabled = true;
     void ask(question).finally(() => {
       button.disabled = false;
+    });
+  });
+  get('contact').addEventListener('submit', (event) => {
+    event.preventDefault();
+    sendMessage().catch(() => {
+      show('bot', 'The connection was lost. Please try again.');
     });
   });
   tell({ v: 1, type: 'ready' });

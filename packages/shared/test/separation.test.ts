@@ -19,11 +19,15 @@ const CUSTOMER_TABLES = [
   'allowed_sites',
   'audit_log',
   'bots',
+  'contact_messages',
   'credit_batches',
   'credit_ledger',
   'document_versions',
   'documents',
+  'owner_answers',
   'passages',
+  'payments',
+  'replies',
   'widget_keys',
 ];
 const [VECTOR = []] = await new FakeEmbedder().embed(['price list']);
@@ -71,6 +75,23 @@ beforeAll(async () => {
           toVector(VECTOR),
         ],
       );
+    });
+    await withOwner(db.pool, person.clerkId, async (client, owner) => {
+      const ids = [owner.id, person.botId];
+      await client.query(
+        "INSERT INTO replies (owner_id, bot_id, session_id, question) VALUES ($1, $2, $2, 'Hi?')",
+        ids,
+      );
+      await client.query(
+        "INSERT INTO contact_messages (owner_id, bot_id, email, message) VALUES ($1, $2, 'a@b.c', 'x')",
+        ids,
+      );
+      await client.query(
+        `INSERT INTO owner_answers (owner_id, bot_id, question, answer, embedding_model, embedding)
+         VALUES ($1, $2, 'Question?', $3, 'other', $4)`,
+        [...ids, person.clerkId, toVector(VECTOR)],
+      );
+      await client.query("SELECT * FROM start_payment('starter', 'fake')");
     });
     // The app may not create credits, so the test uses the database owner for this part.
     await admin.query(
@@ -168,6 +189,9 @@ test("an owner cannot attach their own document to another owner's bot", async (
 
 test.each([
   ['give itself credits', 'UPDATE credit_batches SET remaining = credits'],
+  ['mark a payment as paid', 'UPDATE payments SET paid_at = now()'],
+  ['change a price', 'UPDATE plans SET price_paise = 1'],
+  ['change what a visitor asked', "UPDATE replies SET question = 'x'"],
   ['rewrite the credit history', 'DELETE FROM credit_ledger'],
   ['rewrite the audit log', 'DELETE FROM audit_log'],
   ['move a website to another address', "UPDATE allowed_sites SET origin = 'https://evil.example'"],

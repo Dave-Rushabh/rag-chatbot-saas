@@ -4,6 +4,7 @@ import {
   FakeEmbedder,
   LocalFileStore,
   PgVectorStore,
+  toVector,
   withOwner,
   type DocumentJob,
 } from '@rag/shared';
@@ -18,6 +19,7 @@ import { createTestDatabase } from '../../../packages/shared/test/database.js';
 import { makePdf } from '../../../packages/shared/test/pdf.js';
 import { processDocument } from '../../worker/src/process-document.js';
 import { createApp, type AppOptions } from '../src/app.js';
+import { FakePayments } from '../src/payments.js';
 import { createSignInStub } from './sign-in-stub.js';
 
 process.env['LOG_LEVEL'] = 'silent';
@@ -48,6 +50,7 @@ beforeAll(async () => {
     store: new PgVectorStore(db.pool),
     model: new FakeChatModel(),
     embedder: new FakeEmbedder(),
+    payments: new FakePayments(),
     devSites: [],
     checkSite: () => Promise.resolve(true),
     tokenSecret: new Uint8Array(32).fill(7),
@@ -61,6 +64,23 @@ beforeAll(async () => {
     await as(claims, 'post', '/v1/widget/sites').send({ origin: 'https://shop.example.com' });
     await as(claims, 'post', '/v1/widget/keys');
   }
+  // Asha has one open question, one message and one answer of her own.
+  await withOwner(db.pool, 'user_asha', async (client, owner) => {
+    const bot = (await client.query<{ id: string }>('SELECT id FROM bots')).rows[0]?.id;
+    await client.query(
+      'INSERT INTO replies (owner_id, bot_id, session_id, question) VALUES ($1, $2, $2, $3)',
+      [owner.id, bot, 'Open question?'],
+    );
+    await client.query(
+      'INSERT INTO contact_messages (owner_id, bot_id, email, message) VALUES ($1, $2, $3, $3)',
+      [owner.id, bot, 'visitor@example.com'],
+    );
+    await client.query(
+      `INSERT INTO owner_answers (owner_id, bot_id, question, answer, embedding_model, embedding)
+       VALUES ($1, $2, 'Who is Asha?', 'The secret owner', 'fake', $3)`,
+      [owner.id, bot, toVector((await new FakeEmbedder().embed(['Who is Asha?']))[0] ?? [])],
+    );
+  });
 });
 afterAll(async () => {
   await db.drop();
@@ -190,6 +210,56 @@ Object.assign(CHECKS, {
     }, 404),
 });
 
+interface Inbox {
+  unanswered: { id: string }[];
+  messages: { id: string }[];
+  ownAnswers: { id: string }[];
+}
+const inboxOf = async (claims: JWTPayload) => (await as(claims, 'get', '/v1/inbox')).body as Inbox;
+const inboxStays = async (path: (inbox: Inbox) => string, method: 'post' | 'delete' = 'delete') => {
+  const before = await inboxOf(ASHA);
+  const call = as(RAVI, method, `/v1/inbox/${path(before)}`);
+  expect((await (method === 'post' ? call.send({ answer: 'x' }) : call)).status).toBe(404);
+  expect(await inboxOf(ASHA)).toEqual(before);
+};
+
+Object.assign(CHECKS, {
+  'GET /v1/credits': async () => {
+    const credits = async (claims: JWTPayload) =>
+      (await as(claims, 'get', '/v1/credits')).body as { available: number };
+    const before = await credits(RAVI);
+    await as(ASHA, 'get', '/v1/me'); // gives Asha her free credits
+    expect((await credits(ASHA)).available).toBeGreaterThan(0);
+    expect(await credits(RAVI)).toEqual(before);
+  },
+  'POST /v1/payments': async () => {
+    const before = (await as(ASHA, 'get', '/v1/credits')).body as object;
+    const payment = await as(RAVI, 'post', '/v1/payments').send({ plan: 'starter' });
+    expect(payment.status).toBe(200);
+    expect((await as(ASHA, 'get', '/v1/credits')).body).toEqual(before);
+  },
+  'POST /v1/payments/:id/pay-fake': async () => {
+    const mine = await as(ASHA, 'post', '/v1/payments').send({ plan: 'starter' });
+    const { paymentId } = mine.body as { paymentId: string };
+    expect((await as(RAVI, 'post', `/v1/payments/${paymentId}/pay-fake`)).status).toBe(404);
+  },
+  'GET /v1/inbox': async () => {
+    const [asha, ravi] = [await inboxOf(ASHA), await inboxOf(RAVI)];
+    expect(asha.unanswered).toHaveLength(1);
+    expect(asha.messages).toHaveLength(1);
+    expect(asha.ownAnswers).toHaveLength(1);
+    expect(ravi).toEqual({ unanswered: [], unhelpful: [], messages: [], ownAnswers: [] });
+  },
+  'POST /v1/inbox/replies/:id/answer': () =>
+    inboxStays(({ unanswered }) => `replies/${unanswered[0]?.id ?? ''}/answer`, 'post'),
+  'DELETE /v1/inbox/replies/:id': () =>
+    inboxStays(({ unanswered }) => `replies/${unanswered[0]?.id ?? ''}`),
+  'DELETE /v1/inbox/messages/:id': () =>
+    inboxStays(({ messages }) => `messages/${messages[0]?.id ?? ''}`),
+  'DELETE /v1/inbox/answers/:id': () =>
+    inboxStays(({ ownAnswers }) => `answers/${ownAnswers[0]?.id ?? ''}`),
+});
+
 /** Reads the real routes from Express. */
 function routes(): string[] {
   interface Layer {
@@ -215,6 +285,8 @@ test('every route is known: public, signed by Clerk, for visitors, or checked be
     'GET /visitor/logo',
     'POST /visitor/sessions',
     'POST /visitor/questions',
+    'POST /visitor/messages',
+    'POST /visitor/replies/:id/rating',
     'GET /health/live',
     'GET /health/ready',
     'POST /webhooks/clerk',

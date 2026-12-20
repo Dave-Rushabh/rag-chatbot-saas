@@ -20,6 +20,7 @@ import { makePdf } from '../../../packages/shared/test/pdf.js';
 import { processDocument } from '../../worker/src/process-document.js';
 import { isSupported } from '../src/answer.js';
 import { createApp, type AppOptions } from '../src/app.js';
+import { FakePayments } from '../src/payments.js';
 import { cleanTitle } from '../src/documents.js';
 import { createRateLimiter } from '../src/rate-limit.js';
 import { createSignInStub } from './sign-in-stub.js';
@@ -50,6 +51,7 @@ beforeAll(async () => {
     store: new PgVectorStore(db.pool),
     model: new FakeChatModel(),
     embedder: new FakeEmbedder(),
+    payments: new FakePayments(),
     devSites: [],
     tokenSecret: new Uint8Array(32).fill(7),
   };

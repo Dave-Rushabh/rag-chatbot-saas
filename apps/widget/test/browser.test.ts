@@ -12,9 +12,13 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import pg from 'pg';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { createApp, type AppOptions } from '../../api/src/app.js';
+import { grantFreeCredits } from '../../api/src/credits.js';
+import { readInbox } from '../../api/src/inbox.js';
+import { FakePayments } from '../../api/src/payments.js';
 import { addDocument } from '../../api/src/documents.js';
 import { addKey, addSite, readWidget, saveBot, verifySite } from '../../api/src/widget-settings.js';
 import { processDocument } from '../../worker/src/process-document.js';
@@ -79,6 +83,7 @@ beforeAll(async () => {
     store: new PgVectorStore(db.pool),
     model: new FakeChatModel(),
     embedder: new FakeEmbedder(),
+    payments: new FakePayments(),
     devSites: [customerOrigin],
     tokenSecret: new Uint8Array(32).fill(7),
   };
@@ -95,6 +100,7 @@ beforeAll(async () => {
   const data = makePdf([[`Delivery to Surat costs 600 rupees. ${ATTACK}`]]);
   await addDocument(options, OWNER, { title: `Prices ${ATTACK}`, data });
   for (const job of jobs) await processDocument(options, job);
+  await withOwner(db.pool, OWNER, grantFreeCredits);
   await addSite(options, OWNER, customerOrigin);
   await addKey(db.pool, OWNER);
   await saveBot(db.pool, OWNER, {
@@ -161,6 +167,39 @@ test('a visitor opens the chat, asks and gets an answer with its source', async 
   await chat.getByRole('button', { name: 'Open chat' }).waitFor();
   const box = await page.locator('iframe').boundingBox();
   expect([box?.width, box?.height]).toEqual([64, 64]);
+  await page.close();
+});
+
+test('a visitor rates an answer, and leaves a message when there are no credits', async () => {
+  const { page } = await open();
+  const chat = chatOn(page);
+  await chat.getByRole('button', { name: 'Open chat' }).click();
+  const ask = async () => {
+    await chat.getByLabel('Your question').fill('What does delivery to Surat cost?');
+    await chat.getByRole('button', { name: 'Send' }).click();
+  };
+  await ask();
+  await chat.getByRole('button', { name: 'This did not help' }).click();
+  await chat.getByText('Thank you, the owner will see this').waitFor();
+
+  const admin = new pg.Client({ connectionString: db.migrationUrl });
+  await admin.connect();
+  await admin.query('UPDATE credit_batches SET remaining = 0');
+  await ask();
+  await chat.getByLabel('Your email address').fill('visitor@example.com');
+  await chat.getByLabel('Your message').fill('Please call me');
+  const save = process.env['SAVE_SCREENSHOT'];
+  if (save) await page.screenshot({ path: save.replace('.png', '-contact.png') });
+  await chat.getByRole('button', { name: 'Send message' }).click();
+  await chat.getByText('Your message was sent').waitFor();
+  await admin.query('UPDATE credit_batches SET remaining = credits');
+  await admin.end();
+
+  const inbox = await readInbox(db.pool, OWNER);
+  expect(inbox.unhelpful).toMatchObject([{ question: 'What does delivery to Surat cost?' }]);
+  expect(inbox.messages).toMatchObject([
+    { email: 'visitor@example.com', message: 'Please call me' },
+  ]);
   await page.close();
 });
 
