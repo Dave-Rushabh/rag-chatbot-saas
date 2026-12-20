@@ -1,0 +1,30 @@
+{
+  "name": "rag-chatbot-saas",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": { "cpus": 2 },
+  "secrets": {
+    "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": {
+      "description": "Publishable key of your Clerk development instance (pk_test_...)"
+    },
+    "CLERK_SECRET_KEY": {
+      "description": "Secret key of your Clerk development instance (sk_test_...)"
+    }
+  },
+  "postCreateCommand": "npm ci && npm run env:init",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "Website", "onAutoForward": "notify" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint", "esbenp.prettier-vscode"],
+      "settings": {
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      }
+    }
+  }
+}

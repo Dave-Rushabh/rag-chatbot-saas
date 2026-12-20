@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read the code, nothing else. No job gets a secret.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, types and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 5s --health-retries 12
+      redis:
+        image: redis:7.4-alpine
+        ports: ['127.0.0.1:6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
+      TEST_REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: Widget in a real browser
+        run: npm run test:browser
+
+  images:
+    name: Build and start the Docker images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node scripts/init-env.mjs
+      - run: docker compose build
+
+      - name: Without Clerk keys the API and website refuse to start
+        run: |
+          docker compose up --detach --wait postgres redis
+          for service in api web; do
+            if output=$(docker compose run --rm --no-deps "$service" 2>&1); then
+              echo "$service started without keys"; exit 1
+            fi
+            echo "$output"
+            grep -q 'Refusing to start' <<< "$output"
+          done
+
+      - name: With placeholder keys every container becomes healthy
+        env:
+          # Correct shape, but they belong to no real Clerk application.
+          CLERK_SECRET_KEY: sk_test_ci
+        run: |
+          key="pk_test_$(printf 'stub.clerk.accounts.dev$' | base64)"
+          export NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$key"
+          docker compose up --detach web worker
+          for service in postgres redis api worker web; do
+            for _ in $(seq 60); do
+              id=$(docker compose ps --quiet "$service")
+              status=$(docker inspect --format '{{.State.Health.Status}}' "$id" 2>/dev/null || true)
+              [ "$status" = healthy ] && break
+              sleep 2
+            done
+            echo "$service: $status"
+            [ "$status" = healthy ]
+          done
+          curl --fail --silent http://127.0.0.1:3000/ | grep -q 'answers from your own documents'
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/dashboard)
+          [ "$code" = 307 ]
+
+      - name: Containers are locked down
+        run: |
+          for service in api worker web; do
+            [ "$(docker compose exec -T "$service" id -un)" = node ]
+            if docker compose exec -T "$service" touch /app/file 2>/dev/null; then exit 1; fi
+          done
+          # The worker has no internet access.
+          if docker compose exec -T worker node -e \
+            "fetch('https://example.com', { signal: AbortSignal.timeout(5000) }).then(() => process.exit(0), () => process.exit(1))"
+          then echo 'worker reached the internet'; exit 1; fi
+          # The database image has pgvector, which stage 1 needs.
+          docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION vector'
+
+      - name: Show logs after a failure
+        if: failure()
+        run: docker compose logs --tail 60
+
+  supply-chain:
+    name: Dependencies and secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the secret scan reads the whole history
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Known vulnerabilities
+        run: npm audit --audit-level=high
+      - name: Packages were signed by the npm registry
+        run: npm audit signatures
+      - name: Secrets in the Git history
+        run: >-
+          docker run --rm --network none -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --verbose
