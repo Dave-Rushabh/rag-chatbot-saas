@@ -1,4 +1,4 @@
-# One file, three final images: api, worker and web. They share the install and build steps.
+# One file, four final images: api, worker, widget and web. They share the install and build steps.
 # Build one with:  docker build --target api .
 
 FROM node:24-bookworm-slim AS base
@@ -25,6 +25,9 @@ RUN npm ci --omit=dev --no-audit --no-fund -w packages/shared -w apps/api
 FROM manifests AS worker-packages
 RUN npm ci --omit=dev --no-audit --no-fund -w packages/shared -w apps/worker
 
+FROM manifests AS widget-packages
+RUN npm ci --omit=dev --no-audit --no-fund -w apps/widget
+
 # ---- Final images. They run as the "node" user, who owns none of the app files.
 FROM base AS runtime
 ENV NODE_ENV=production
@@ -46,6 +49,15 @@ COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY --from=build /app/apps/worker/dist apps/worker/dist
 USER node
 CMD ["node", "apps/worker/dist/main.js"]
+
+FROM runtime AS widget
+ENV PORT=3002
+COPY --from=widget-packages /app ./
+COPY --from=build /app/apps/widget/dist apps/widget/dist
+COPY apps/widget/releases apps/widget/releases
+USER node
+EXPOSE 3002
+CMD ["node", "apps/widget/dist/server/main.js"]
 
 FROM runtime AS web
 ENV HOSTNAME=0.0.0.0 PORT=3000

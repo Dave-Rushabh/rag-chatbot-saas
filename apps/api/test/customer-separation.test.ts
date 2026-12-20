@@ -200,7 +200,8 @@ function routes(): string[] {
     layers.flatMap(({ route, handle }) =>
       route
         ? Object.keys(route.methods).map(
-            (method) => `${method.toUpperCase()} ${prefix}${route.path}`,
+            (method) =>
+              `${method.toUpperCase()} ${route.path.startsWith('/visitor') ? '' : prefix}${route.path}`,
           )
         : walk(handle.stack ?? [], '/v1'),
     );

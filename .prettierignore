@@ -2,3 +2,4 @@ package-lock.json
 dist
 .next
 next-env.d.ts
+apps/widget/releases

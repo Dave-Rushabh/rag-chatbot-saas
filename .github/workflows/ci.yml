@@ -79,8 +79,8 @@ jobs:
         run: |
           key="pk_test_$(printf 'stub.clerk.accounts.dev$' | base64)"
           export NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$key"
-          docker compose up --detach web worker
-          for service in postgres redis api worker web; do
+          docker compose up --detach web worker widget demo-site
+          for service in postgres redis api worker web widget demo-site; do
             for _ in $(seq 60); do
               id=$(docker compose ps --quiet "$service")
               status=$(docker inspect --format '{{.State.Health.Status}}' "$id" 2>/dev/null || true)
@@ -93,10 +93,14 @@ jobs:
           curl --fail --silent http://127.0.0.1:3000/ | grep -q 'answers from your own documents'
           code=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/dashboard)
           [ "$code" = 307 ]
+          curl --fail --silent http://127.0.0.1:3003/ | grep -q 'Blue Lantern'
+          # The hash of the file from the server is the hash in the script tag.
+          hash=$(curl --fail --silent http://127.0.0.1:3002/widget/1.0.0/loader.js | openssl dgst -sha384 -binary | base64 -w0)
+          grep -q "sha384-$hash" apps/widget/releases/current.json
 
       - name: Containers are locked down
         run: |
-          for service in api worker web; do
+          for service in api worker web widget; do
             [ "$(docker compose exec -T "$service" id -un)" = node ]
             if docker compose exec -T "$service" touch /app/file 2>/dev/null; then exit 1; fi
           done
@@ -127,6 +131,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - name: Released widget files never change
+        if: github.event_name == 'pull_request'
+        run: git diff --exit-code --diff-filter=MDRT origin/main...HEAD -- 'apps/widget/releases/*/loader.js'
       - name: Known vulnerabilities
         run: npm audit --audit-level=high
       - name: Packages were signed by the npm registry

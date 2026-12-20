@@ -9,52 +9,41 @@ export function integrityOf(/** @type {Uint8Array} */ file) {
   return `sha384-${createHash('sha384').update(file).digest('base64')}`;
 }
 
-/** The exact tag that a customer copies. */
-export function scriptTag(
-  /** @type {{ scriptOrigin: string, version: string, integrity: string, botKey: string }} */ options,
+/** Builds the loader in memory. The same source and version always give the same bytes. */
+export async function buildLoader(
+  /** @type {string} */ version,
+  entry = fileURLToPath(new URL('../src/loader.ts', import.meta.url)),
 ) {
-  const { scriptOrigin, version, integrity, botKey } = options;
-  return `<script src="${scriptOrigin}/widget/${version}/loader.js" integrity="${integrity}" crossorigin="anonymous" data-bot="${botKey}" defer></script>`;
-}
-
-/**
- * Builds one release into <outDir>/widget/<version>/. A released version is never replaced:
- * a changed file under the same version stops the build. "-dev" versions may change.
- */
-export async function buildRelease(
-  /** @type {{ version: string, frameOrigin: string, outDir: string, entry?: string }} */ options,
-) {
-  const { version, frameOrigin, outDir } = options;
-  if (!/^\d+\.\d+\.\d+(-dev)?$/.test(version)) throw new Error(`Bad version: ${version}`);
-  const url = new URL(frameOrigin);
-  const isDev = version.endsWith('-dev');
-  if (url.origin !== frameOrigin || (url.protocol !== 'https:' && !isDev)) {
-    throw new Error('WIDGET_FRAME_ORIGIN must be an exact https origin for a release');
-  }
-
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Bad version: ${version}`);
   const result = await build({
-    entryPoints: [options.entry ?? fileURLToPath(new URL('../src/loader.ts', import.meta.url))],
+    entryPoints: [entry],
     bundle: true,
     minify: true,
     format: 'iife',
     target: 'es2020',
-    define: { __FRAME_ORIGIN__: JSON.stringify(frameOrigin) },
+    define: { __VERSION__: JSON.stringify(version) },
     write: false,
   });
-  const file = result.outputFiles[0]?.contents ?? new Uint8Array();
-  const integrity = integrityOf(file);
+  return result.outputFiles[0]?.contents ?? new Uint8Array();
+}
 
-  const folder = join(outDir, 'widget', version);
-  const path = join(folder, 'loader.js');
+/**
+ * Writes one release into <folder>/<version>/loader.js. The releases are committed to Git, so
+ * a change to a released file is visible in review, and CI refuses it.
+ */
+export async function writeRelease(
+  /** @type {{ version: string, folder: string, entry?: string }} */ { version, folder, entry },
+) {
+  const file = await buildLoader(version, entry);
+  const integrity = integrityOf(file);
+  const path = join(folder, version, 'loader.js');
   const existing = await readFile(path).catch(() => null);
-  if (existing && !isDev && integrityOf(existing) !== integrity) {
+  if (existing && integrityOf(existing) !== integrity) {
     throw new Error(`Version ${version} already exists with different content. Raise the version.`);
   }
-  await mkdir(folder, { recursive: true });
+  await mkdir(join(folder, version), { recursive: true });
   await writeFile(path, file);
-  await writeFile(
-    join(folder, 'release.json'),
-    `${JSON.stringify({ version, integrity, bytes: file.length }, null, 2)}\n`,
-  );
-  return { path, integrity, bytes: file.length };
+  const current = { version, integrity, bytes: file.length };
+  await writeFile(join(folder, 'current.json'), `${JSON.stringify(current, null, 2)}\n`);
+  return { path, ...current };
 }

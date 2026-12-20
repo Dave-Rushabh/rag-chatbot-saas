@@ -3,6 +3,7 @@
 import { useReverification } from '@clerk/nextjs';
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { messageFor } from '../lib/messages';
+import { problemOf, send } from '../lib/request';
 
 interface OwnerDocument {
   id: string;
@@ -11,11 +12,6 @@ interface OwnerDocument {
   failure: string | null;
   pageCount: number | null;
 }
-
-const errorFrom = async (response: Response) => {
-  const body = (await response.json().catch(() => ({}))) as { error?: unknown };
-  return messageFor(body.error);
-};
 
 function statusText({ status, failure, pageCount }: OwnerDocument) {
   if (status === 'ready')
@@ -30,16 +26,10 @@ export function Documents({ canUpload }: { canUpload: boolean }) {
   const [uploading, setUploading] = useState(false);
 
   const load = useCallback(async () => {
-    try {
-      const response = await fetch('/api/owner/documents');
-      if (!response.ok) {
-        setMessage(await errorFrom(response));
-        return;
-      }
-      setDocuments(((await response.json()) as { documents: OwnerDocument[] }).documents);
-    } catch {
-      setMessage(messageFor('unavailable'));
-    }
+    const work = send<{ documents: OwnerDocument[] }>('GET', '/documents');
+    const problem = await problemOf(work);
+    if (problem) setMessage(problem);
+    else setDocuments((await work).documents ?? []);
   }, []);
 
   const waiting = documents?.some(({ status }) => status === 'uploaded' || status === 'processing');
@@ -58,41 +48,19 @@ export function Documents({ canUpload }: { canUpload: boolean }) {
     const file = new FormData(form).get('file');
     if (!(file instanceof File) || file.size === 0) return;
     setUploading(true);
-    setMessage('');
-    try {
-      const response = await fetch('/api/owner/documents', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/pdf',
-          'x-file-name': encodeURIComponent(file.name),
-        },
-        body: file,
-      });
-      if (response.ok) form.reset();
-      else setMessage(await errorFrom(response));
-      await load();
-    } catch {
-      setMessage(messageFor('unavailable'));
-    } finally {
-      setUploading(false);
-    }
+    const problem = await problemOf(send('POST', '/documents', file));
+    setMessage(problem);
+    if (!problem) form.reset();
+    await load();
+    setUploading(false);
   }
 
   // If the second factor is older than 10 minutes, Clerk asks for it and sends this again.
-  const sendDelete = useReverification(async (id: string) => {
-    const response = await fetch(`/api/owner/documents/${id}`, { method: 'DELETE' });
-    return response.status === 204 ? {} : ((await response.json()) as { error?: string });
-  });
+  const sendDelete = useReverification((id: string) => send('DELETE', `/documents/${id}`));
 
   async function remove({ id, title }: OwnerDocument) {
     if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) return;
-    setMessage('');
-    try {
-      const result = await sendDelete(id);
-      if (result.error) setMessage(messageFor(result.error));
-    } catch {
-      setMessage('The document was not deleted.');
-    }
+    setMessage(await problemOf(sendDelete(id)));
     await load();
   }
 

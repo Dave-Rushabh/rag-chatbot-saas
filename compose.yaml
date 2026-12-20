@@ -21,6 +21,8 @@ services:
     image: rag-web
     environment:
       API_URL: http://api:4000
+      WIDGET_ORIGIN: ${WIDGET_ORIGIN:?run npm run env:init}
+      DEMO_ORIGIN: ${DEMO_ORIGIN:-}
       APP_ORIGIN: ${APP_ORIGIN:?run npm run env:init}
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
       CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
@@ -50,6 +52,8 @@ services:
       APPROVED_EMAILS: ${APPROVED_EMAILS:-}
       CLERK_WEBHOOK_SECRET: ${CLERK_WEBHOOK_SECRET:-}
       FILES_DIR: /data/files
+      DEV_SITES: ${DEMO_ORIGIN:-}
+      VISITOR_TOKEN_SECRET: ${VISITOR_TOKEN_SECRET:?run npm run env:init}
       <<: *models
       # The API needs only the public key. Clerk's secret key is given to the website alone.
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
@@ -90,6 +94,44 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+
+  # The script and chat window for customers' websites, on its own origin. It has no database
+  # password, no Clerk key and no owner cookies.
+  widget:
+    <<: *app
+    build: { context: ., target: widget }
+    image: rag-widget
+    environment:
+      API_URL: http://api:4000
+      DISABLED_WIDGET_VERSIONS: ${DISABLED_WIDGET_VERSIONS:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-0}
+    ports: ['127.0.0.1:3002:3002']
+    networks: [front]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck: &live
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:' + process.env.PORT + '/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  # An invented shop that uses the widget like a customer would.
+  demo-site:
+    <<: *app
+    build: { context: ., target: widget }
+    image: rag-widget
+    command: ['node', 'apps/widget/dist/server/demo-site.js']
+    environment:
+      PORT: '3003'
+      WIDGET_ORIGIN: ${WIDGET_ORIGIN}
+    ports: ['127.0.0.1:3003:3003']
+    networks: [demo]
+    healthcheck: *live
 
   # Runs once, applies new migrations and stops. Of our own containers, only this one gets
   # the database owner's password.
@@ -181,6 +223,7 @@ services:
 
 networks:
   front:
+  demo:
   download:
   # No route to the internet.
   data:

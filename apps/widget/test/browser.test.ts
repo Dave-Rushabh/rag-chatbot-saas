@@ -1,117 +1,206 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import {
+  createLogger,
+  FakeChatModel,
+  FakeEmbedder,
+  LocalFileStore,
+  PgVectorStore,
+  withOwner,
+  type DocumentJob,
+} from '@rag/shared';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, type Browser } from 'playwright-core';
+import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
-import { buildRelease, scriptTag } from '../scripts/release.mjs';
+import { createApp, type AppOptions } from '../../api/src/app.js';
+import { addDocument } from '../../api/src/documents.js';
+import { addKey, addSite, readWidget, saveBot, verifySite } from '../../api/src/widget-settings.js';
+import { processDocument } from '../../worker/src/process-document.js';
+import { createTestDatabase } from '../../../packages/shared/test/database.js';
+import { makePdf } from '../../../packages/shared/test/pdf.js';
+import { createWidgetServer } from '../dist/server/app.js';
+import current from '../releases/current.json';
 
 /**
- * Uses a real Chrome with two local websites: the customer's page and our own origin.
- * The frame below is a test page. The real chat frame arrives in stage 3.
+ * The whole way in a real Chrome: a customer's website, the widget server, the API and the
+ * database. Only the model is a fake one. Each part runs on its own origin.
  */
-const FRAME = `<!doctype html><script>
-  parent.postMessage({ v: 1, type: 'resize', height: 300 }, '*');
-  parent.postMessage({ v: 1, type: 'ready' }, '*');
-  let canRead = true;
-  try { parent.document.title } catch { canRead = false }
-  document.title = canRead ? 'can read customer page' : 'separated';
-</script>`;
+process.env['LOG_LEVEL'] = 'silent';
+const OWNER = 'user_shop';
+const ATTACK = '<img src=x onerror="window.hacked=1">';
 
-let outDir: string;
+let db: Awaited<ReturnType<typeof createTestDatabase>>;
+let folder: string;
 let browser: Browser;
-let ours: Server;
-let customer: Server;
-let ourOrigin: string;
 let customerOrigin: string;
-let tag: string;
+let widgetOrigin: string;
+let key = '';
+let pageKey = '';
 let changeFile = false;
+const servers: Server[] = [];
 
-const listen = async (server: Server) => {
+const listen = async (server: Server, host: string) => {
+  servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return (server.address() as AddressInfo).port;
+  return `http://${host}:${(server.address() as AddressInfo).port}`;
 };
 
 beforeAll(async () => {
-  outDir = await mkdtemp(join(tmpdir(), 'widget-browser-'));
-  let loaderPath = '';
-  ours = createServer((req, res) => {
-    void (async () => {
-      if (req.url?.startsWith('/widget/')) {
-        const file = await readFile(loaderPath, 'utf8');
-        res.writeHead(200, {
-          'content-type': 'text/javascript',
-          'access-control-allow-origin': '*',
-        });
-        res.end(changeFile ? `${file}\nwindow.stolen = document.cookie;` : file);
-      } else {
-        res.writeHead(200, { 'content-type': 'text/html' }).end(FRAME);
-      }
-    })();
-  });
-  ourOrigin = `http://localhost:${await listen(ours)}`;
-  const version = '0.0.1-dev';
-  const release = await buildRelease({ version, frameOrigin: ourOrigin, outDir });
-  loaderPath = release.path;
-  tag = scriptTag({
-    scriptOrigin: ourOrigin,
-    version,
-    integrity: release.integrity,
-    botKey: `pub_${'a'.repeat(16)}`,
-  });
+  db = await createTestDatabase();
+  folder = await mkdtemp(join(tmpdir(), 'widget-browser-'));
 
-  customer = createServer((_req, res) => {
-    res.writeHead(200, {
-      'content-type': 'text/html',
-      // The strict policy that a customer needs to allow: our origin, twice.
-      'content-security-policy': `default-src 'none'; script-src ${ourOrigin}; frame-src ${ourOrigin}`,
-    });
-    res.end(`<!doctype html><title>Customer shop</title><body>${tag}</body>`);
+  const customer = createServer((_req, res) => {
+    // The strict policy of a careful customer: they allow our origin, twice.
+    const policy = `default-src 'none'; script-src ${widgetOrigin}; frame-src ${widgetOrigin}`;
+    res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': policy });
+    res.end(`<!doctype html><title>Customer shop</title><body><p>Shop</p>
+      <script src="${widgetOrigin}/widget/${current.version}/loader.js"
+        integrity="${current.integrity}" crossorigin="anonymous" data-bot="${pageKey}" defer></script>
+      </body>`);
   });
-  customerOrigin = `http://127.0.0.1:${await listen(customer)}`;
+  customerOrigin = await listen(customer, 'localhost');
+
+  const jobs: DocumentJob[] = [];
+  const options: AppOptions = {
+    pool: db.pool,
+    pingRedis: () => Promise.resolve(),
+    auth: {
+      issuer: '',
+      allowedOrigins: [],
+      approvedEmails: [],
+      keys: () => Promise.reject(new Error()),
+    },
+    log: createLogger('test'),
+    limit: () => Promise.resolve(true),
+    files: new LocalFileStore(folder),
+    queue: { add: (job) => Promise.resolve(void jobs.push(job)) },
+    store: new PgVectorStore(db.pool),
+    model: new FakeChatModel(),
+    embedder: new FakeEmbedder(),
+    devSites: [customerOrigin],
+    tokenSecret: new Uint8Array(32).fill(7),
+  };
+  const apiUrl = await listen(createServer(createApp(options)), '127.0.0.1');
+  const widget = createWidgetServer({ apiUrl, trustedProxies: 0, disabledVersions: [] });
+  const server = createServer((req, res) => {
+    if (changeFile && req.url?.startsWith('/widget/')) {
+      res.writeHead(200, { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' });
+      res.end('window.stolen = document.cookie;');
+    } else widget(req, res);
+  });
+  widgetOrigin = await listen(server, '127.0.0.1');
+
+  const data = makePdf([[`Delivery to Surat costs 600 rupees. ${ATTACK}`]]);
+  await addDocument(options, OWNER, { title: `Prices ${ATTACK}`, data });
+  for (const job of jobs) await processDocument(options, job);
+  await addSite(options, OWNER, customerOrigin);
+  await addKey(db.pool, OWNER);
+  await saveBot(db.pool, OWNER, {
+    name: `Shop bot ${ATTACK}`,
+    color: '#ffd400',
+    greeting: `Hi ${ATTACK}`,
+    tone: 'friendly',
+    dailyReplies: 9,
+  });
+  const { sites, keys } = await readWidget(db.pool, OWNER);
+  await verifySite(options, OWNER, sites[0]?.id ?? '');
+  key = (keys[0] as { publicKey: string }).publicKey;
   browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
 });
 afterAll(async () => {
-  await browser.close();
-  ours.close();
-  customer.close();
-  await rm(outDir, { recursive: true });
+  await (browser as Browser | undefined)?.close();
+  for (const server of servers) server.close();
+  await db.drop();
+  await rm(folder, { recursive: true });
 });
 beforeEach(() => {
   changeFile = false;
+  pageKey = key;
 });
 
-test('the widget loads on a page with a strict policy and stays separate', async () => {
-  const page = await browser.newPage();
+async function open(): Promise<{ page: Page; errors: string[] }> {
+  const page = await browser.newPage({ viewport: { width: 390, height: 780 } });
+  const errors: string[] = [];
+  page.on('console', (message) => errors.push(message.text()));
   await page.goto(customerOrigin);
-  const iframe = page.locator('iframe[title="Chat"]');
-  await iframe.waitFor({ state: 'visible' });
-  expect(await iframe.evaluate((element) => element.style.height)).toBe('300px');
-  const frame = page.frames().find((item) => item.url().startsWith(ourOrigin));
-  expect(await frame?.title()).toBe('separated');
+  return { page, errors };
+}
+const chatOn = (page: Page) => page.frameLocator('iframe[title="Chat"]');
+
+test('a visitor opens the chat, asks and gets an answer with its source', async () => {
+  const { page, errors } = await open();
+  const chat = chatOn(page);
+  await chat.getByRole('button', { name: 'Open chat' }).click();
+  await chat.getByLabel('Your question').fill('What does delivery to Surat cost?');
+  await chat.getByRole('button', { name: 'Send' }).click();
+  await chat.getByText(/Delivery to Surat costs 600 rupees/).waitFor();
+  await chat.getByText(/Source: Prices .*page 1/).waitFor();
+  const save = process.env['SAVE_SCREENSHOT'];
+  if (save) await page.screenshot({ path: save });
+
+  // HTML in the bot's name, greeting, document name and document text stays plain text.
+  const frame = page.frames().find((item) => item.url().startsWith(widgetOrigin));
+  expect(await frame?.locator('#log img').count()).toBe(0);
+  expect(await frame?.evaluate(() => 'hacked' in window)).toBe(false);
+  // The chat cannot read the customer's page, and keeps nothing in the browser.
+  expect(
+    await frame?.evaluate(() => {
+      try {
+        return window.parent.document.title;
+      } catch {
+        return 'separated';
+      }
+    }),
+  ).toBe('separated');
+  expect(await frame?.evaluate(() => document.cookie + String(localStorage.length))).toBe('0');
+  expect(errors).toEqual([]);
+
+  await page.keyboard.press('Escape');
+  await chat.getByRole('button', { name: 'Open chat' }).waitFor();
+  const box = await page.locator('iframe').boundingBox();
+  expect([box?.width, box?.height]).toEqual([64, 64]);
+  await page.close();
+});
+
+test('the chat stays away when the key is unknown or cancelled', async () => {
+  pageKey = `pub_${'x'.repeat(32)}`;
+  const { page } = await open();
+  await page.waitForTimeout(500);
+  expect(await page.locator('iframe').evaluate((frame) => frame.style.visibility)).toBe('hidden');
+  await page.close();
+});
+
+test('the browser refuses to show the chat on a website that is not verified', async () => {
+  const { page, errors } = await open();
+  await withOwner(db.pool, OWNER, (client) =>
+    client.query("UPDATE allowed_sites SET status = 'revoked'"),
+  );
+  await page.goto(customerOrigin);
+  await page.waitForTimeout(500);
+  expect(await page.locator('iframe').evaluate((frame) => frame.style.visibility)).toBe('hidden');
+  expect(errors.join('\n')).toMatch(/frame-ancestors|403/);
+  await withOwner(db.pool, OWNER, (client) =>
+    client.query("UPDATE allowed_sites SET status = 'verified'"),
+  );
   await page.close();
 });
 
 test('messages from the customer page itself are ignored', async () => {
-  const page = await browser.newPage();
-  await page.goto(customerOrigin);
-  const iframe = page.locator('iframe[title="Chat"]');
-  await iframe.waitFor({ state: 'visible' });
+  const { page } = await open();
+  await chatOn(page).getByRole('button', { name: 'Open chat' }).waitFor();
   await page.evaluate(() => {
-    window.postMessage({ v: 1, type: 'resize', height: 700 }, '*');
+    window.postMessage({ v: 1, type: 'resize', width: 400, height: 700 }, '*');
   });
   await page.waitForTimeout(200);
-  expect(await iframe.evaluate((element) => element.style.height)).toBe('300px');
+  expect((await page.locator('iframe').boundingBox())?.height).toBe(64);
   await page.close();
 });
 
 test('the browser blocks a widget file that was changed', async () => {
   changeFile = true;
-  const page = await browser.newPage();
-  const errors: string[] = [];
-  page.on('console', (message) => errors.push(message.text()));
-  await page.goto(customerOrigin);
+  const { page, errors } = await open();
   await page.waitForTimeout(300);
   expect(await page.locator('iframe').count()).toBe(0);
   expect(await page.evaluate(() => 'stolen' in window)).toBe(false);
