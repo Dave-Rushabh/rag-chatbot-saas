@@ -17,6 +17,10 @@ fi
 
 echo "Moving Docker's storage to the larger disk at $target"
 sudo mkdir -p /etc/docker "$target"
+# /tmp has default access rules (ACLs) that new folders inherit. They stop containers from
+# reading their own files, so the folder must have none.
+sudo setfacl --remove-all --remove-default "$target" 2>/dev/null || true
+sudo chmod 711 "$target"
 echo "{\"data-root\": \"$target\"}" | sudo tee /etc/docker/daemon.json >/dev/null
 sudo pkill -x dockerd || true
 for _ in $(seq 30); do pgrep -x dockerd >/dev/null || break; sleep 1; done
