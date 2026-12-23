@@ -1,0 +1,9 @@
+# Used in a codespace only, through COMPOSE_FILE in .env. Keeps the data on the disk that stays,
+# while Docker's images live on the larger temporary disk. See scripts/codespace-disk.sh.
+volumes:
+  postgres-data:
+    driver_opts: { type: none, o: bind, device: /workspaces/.plugsy-data/postgres }
+  ollama-data:
+    driver_opts: { type: none, o: bind, device: /workspaces/.plugsy-data/ollama }
+  files:
+    driver_opts: { type: none, o: bind, device: /workspaces/.plugsy-data/files }
