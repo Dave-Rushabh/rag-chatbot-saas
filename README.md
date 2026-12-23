@@ -41,11 +41,12 @@ What was built in which order, and what could come next, is in [docs/roadmap.md]
 
 ## Run it in GitHub Codespaces
 
-You need no software on your laptop. The free 2-core machine is enough.
+You need no software on your laptop. Choose the 4-core machine: the AI model needs its 16 GB of memory.
 
 1. Do the steps in [Set up Clerk](#set-up-clerk) first. Without the keys, the website and API refuse to start.
 2. On GitHub, choose **Code → Codespaces → Create codespace**. The first start takes a few minutes.
-3. In the terminal, run `npm run up`. It builds and starts everything. The first start also downloads two models, about 3.6 GB.
+3. In a codespace, Docker keeps its images on the larger `/tmp` disk and the data in `/workspaces/.plugsy-data`, because the main disk is too small. If `/tmp` is emptied when the codespace stops, the next start downloads the images again.
+   Then run `npm run up`. It builds and starts everything. The first start also downloads two models, about 3.6 GB.
 4. Open the **Ports** tab and open port 3000. Keep the port private.
 5. Under **Files**, upload `samples/blue-lantern-handbook.pdf`. Then open **Ask** and try: _How much is delivery inside Ahmedabad?_
 

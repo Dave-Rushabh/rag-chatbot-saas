@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 // Creates .env with random local passwords. An existing .env is never changed.
 const { CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: domain } = process.env;
@@ -20,6 +20,12 @@ if (existsSync('.env')) {
     .trimStart();
   writeFileSync('.env', text, { mode: 0o600 });
   console.log(`Created .env for ${originOf(3000)}`);
+}
+
+// In a codespace, the data goes to the disk that stays. See scripts/codespace-disk.sh.
+if (CODESPACE_NAME && !/^COMPOSE_FILE=/m.test(readFileSync('.env', 'utf8'))) {
+  appendFileSync('.env', '\nCOMPOSE_FILE=compose.yaml:compose.codespaces.yaml\n');
+  console.log('Added COMPOSE_FILE to .env, for the larger disk of a codespace.');
 }
 
 const needed = {

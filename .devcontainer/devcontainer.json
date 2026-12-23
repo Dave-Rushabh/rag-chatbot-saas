@@ -4,7 +4,7 @@
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
-  "hostRequirements": { "cpus": 2 },
+  "hostRequirements": { "cpus": 4, "memory": "16gb" },
   "secrets": {
     "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": {
       "description": "Publishable key of your Clerk development instance (pk_test_...)"
@@ -17,6 +17,7 @@
     }
   },
   "postCreateCommand": "npm ci && npm run env:init",
+  "postStartCommand": "bash scripts/codespace-disk.sh",
   "forwardPorts": [3000, 3002, 3003],
   "portsAttributes": {
     "3000": { "label": "Website", "onAutoForward": "notify" },
