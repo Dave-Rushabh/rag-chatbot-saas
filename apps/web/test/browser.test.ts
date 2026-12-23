@@ -191,6 +191,37 @@ test('an answer that stayed in English says so', async () => {
   await page.context().close();
 });
 
+test.each([390, 1280])('the chat preview changes before saving, at %i pixels', async (width) => {
+  const { page, errors } = await open('/dashboard#website', width);
+  const preview = page.getByRole('figure', { name: 'Preview of your chat window' });
+  await preview.getByText('Lantern helper').waitFor();
+  await page.getByLabel('Name', { exact: true }).fill('Ask Lantern');
+  await page.getByLabel('First message').fill('Namaste! How can I help?');
+  await preview.getByText('Ask Lantern').waitFor();
+  await preview.getByText('Namaste! How can I help?').waitFor();
+  await page.locator('input[name="color"]').fill('#aa2244');
+  await page.locator('input[name="color"]').dispatchEvent('input', { bubbles: true });
+  const bar = preview.locator('.bar');
+  await expect
+    .poll(() => bar.evaluate((element) => getComputedStyle(element).backgroundColor))
+    .toBe('rgb(170, 34, 68)');
+  if (width > 1000) {
+    // Side by side: the preview is to the right of the form.
+    const [form, shown] = await Promise.all([
+      page.getByLabel('First message').boundingBox(),
+      preview.boundingBox(),
+    ]);
+    expect(shown?.x ?? 0).toBeGreaterThan((form?.x ?? 0) + (form?.width ?? 0));
+  }
+  await look(page, `preview-${width}`);
+  await preview.getByLabel('Preview language').selectOption('ar');
+  expect(await preview.locator('.window').getAttribute('dir')).toBe('rtl');
+  await preview.getByText('مرحبًا! اسألني سؤالًا.').waitFor();
+  await look(page, `preview-arabic-${width}`);
+  expect(ownErrors(errors)).toEqual([]);
+  await page.context().close();
+});
+
 test('the chat is still there after a look at another tab', async () => {
   const { page } = await open('/dashboard#ask');
   await page.getByLabel('Question').fill('How much is delivery?');

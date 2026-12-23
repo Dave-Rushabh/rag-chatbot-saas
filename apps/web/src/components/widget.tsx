@@ -8,8 +8,7 @@ import {
   LANGUAGES,
   type Language,
 } from '../../../../packages/shared/src/languages';
-import { textColorOn } from '../../../widget/src/frame/color';
-import { Icon } from './brand';
+import { ChatPreview, type PreviewLook } from './chat-preview';
 
 interface Bot {
   name: string;
@@ -51,7 +50,8 @@ export const scriptTag = ({ origin, version, integrity }: WidgetInfo, key: strin
 export function Widget({ info }: { info: WidgetInfo }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [message, setMessage] = useState('');
-  const [color, setColor] = useState('');
+  // What the form holds now, before it is saved. The preview draws from it.
+  const [draft, setDraft] = useState<Partial<PreviewLook>>({});
   // Websites and keys need a recent second factor. Clerk's hook asks for it when needed.
   const sendVerified = useReverification((method: string, path: string, body?: object) =>
     send(method, path, body),
@@ -101,6 +101,37 @@ export function Widget({ info }: { info: WidgetInfo }) {
     if (await run(send('PUT', '/widget/logo', logo), 'Logo saved.')) form.reset();
   }
 
+  function readDraft(form: HTMLFormElement) {
+    const data = new FormData(form);
+    setDraft((old) => ({
+      ...old,
+      name: textOf(data, 'name'),
+      color: textOf(data, 'color'),
+      greeting: textOf(data, 'greeting'),
+      languages: LANGUAGE_CODES.filter((code) => data.getAll('languages').includes(code)),
+    }));
+  }
+
+  /** Shows a picked logo in the preview. A data: address needs no change to the security policy. */
+  function readLogo(file: File | undefined) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string')
+        setDraft((old) => ({ ...old, logo: reader.result as string }));
+    };
+    reader.readAsDataURL(file);
+  }
+
+  const look: PreviewLook = {
+    name: draft.name ?? bot.name,
+    color: draft.color ?? bot.color,
+    greeting: draft.greeting ?? bot.greeting,
+    languages: draft.languages ?? bot.languages,
+    logo: draft.logo ?? null,
+    hasLogo: bot.hasLogo,
+  };
+
   async function addSite(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -131,102 +162,98 @@ export function Widget({ info }: { info: WidgetInfo }) {
 
       <section className="card" aria-labelledby="look-title">
         <h2 id="look-title">1. Make it yours</h2>
-        <form className="stack" onSubmit={(event) => void saveBot(event)}>
-          <label>
-            Name
-            <input name="name" defaultValue={bot.name} required maxLength={80} />
-          </label>
-          <label>
-            First message
-            <input name="greeting" defaultValue={bot.greeting} required maxLength={200} />
-          </label>
-          <label>
-            Tone
-            <select name="tone" defaultValue={bot.tone}>
-              <option value="friendly">Friendly</option>
-              <option value="formal">Formal</option>
-              <option value="brief">Brief</option>
-            </select>
-          </label>
-          <label>
-            Color
-            <input
-              name="color"
-              type="color"
-              defaultValue={bot.color}
-              onChange={(event) => {
-                setColor(event.currentTarget.value);
+        <div className="split">
+          <ChatPreview look={look} />
+          <div>
+            <form
+              className="stack"
+              onInput={(event) => {
+                readDraft(event.currentTarget);
               }}
-            />
-          </label>
-          <p className="preview">
-            <span
-              style={{
-                background: color || bot.color,
-                color: textColorOn(color || bot.color),
-              }}
+              onSubmit={(event) => void saveBot(event)}
             >
-              <Icon name="ask" size={28} />
-            </span>
-            <span>This button appears on your website.</span>
-          </p>
-          <fieldset>
-            <legend>Languages</legend>
-            <p className="muted">
-              The chat starts in English. Visitors can change to a language that you switch on. The
-              answers are translated by AI, and your files should be in English.
-            </p>
-            <div className="choices">
               <label>
-                <input type="checkbox" checked disabled /> English
+                Name
+                <input name="name" defaultValue={bot.name} required maxLength={80} />
               </label>
-              {LANGUAGE_CODES.filter((code) => code !== 'en').map((code) => (
-                <label key={code}>
-                  <input
-                    type="checkbox"
-                    name="languages"
-                    value={code}
-                    defaultChecked={bot.languages.includes(code)}
-                  />{' '}
-                  {LANGUAGES[code].name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label>
-            Most replies per day
-            <input
-              name="dailyReplies"
-              type="number"
-              min={0}
-              max={10000}
-              defaultValue={bot.dailyReplies}
-              required
-            />
-          </label>
-          <button>Save</button>
-        </form>
-        <form onSubmit={(event) => void saveLogo(event)}>
-          <label htmlFor="logo">Logo: PNG, JPEG or WebP, up to 100 kB</label>
-          <div className="row">
-            <input
-              id="logo"
-              name="logo"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              required
-            />
-            <button>Upload logo</button>
+              <label>
+                First message
+                <input name="greeting" defaultValue={bot.greeting} required maxLength={200} />
+              </label>
+              <label>
+                Tone
+                <select name="tone" defaultValue={bot.tone}>
+                  <option value="friendly">Friendly</option>
+                  <option value="formal">Formal</option>
+                  <option value="brief">Brief</option>
+                </select>
+              </label>
+              <label>
+                Color
+                <input name="color" type="color" defaultValue={bot.color} />
+              </label>
+              <fieldset>
+                <legend>Languages</legend>
+                <p className="muted">
+                  The chat starts in English. Visitors can change to a language that you switch on.
+                  The answers are translated by AI, and your files should be in English.
+                </p>
+                <div className="choices">
+                  <label>
+                    <input type="checkbox" checked disabled /> English
+                  </label>
+                  {LANGUAGE_CODES.filter((code) => code !== 'en').map((code) => (
+                    <label key={code}>
+                      <input
+                        type="checkbox"
+                        name="languages"
+                        value={code}
+                        defaultChecked={bot.languages.includes(code)}
+                      />{' '}
+                      {LANGUAGES[code].name}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <label>
+                Most replies per day
+                <input
+                  name="dailyReplies"
+                  type="number"
+                  min={0}
+                  max={10000}
+                  defaultValue={bot.dailyReplies}
+                  required
+                />
+              </label>
+              <button>Save</button>
+            </form>
+            <form onSubmit={(event) => void saveLogo(event)}>
+              <label htmlFor="logo">Logo: PNG, JPEG or WebP, up to 100 kB</label>
+              <div className="row">
+                <input
+                  id="logo"
+                  name="logo"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  required
+                  onChange={(event) => {
+                    readLogo(event.currentTarget.files?.[0]);
+                  }}
+                />
+                <button>Upload logo</button>
+              </div>
+            </form>
+            {bot.hasLogo && (
+              <button
+                className="quiet"
+                onClick={() => void run(send('DELETE', '/widget/logo'), 'Logo removed.')}
+              >
+                Remove logo
+              </button>
+            )}
           </div>
-        </form>
-        {bot.hasLogo && (
-          <button
-            className="quiet"
-            onClick={() => void run(send('DELETE', '/widget/logo'), 'Logo removed.')}
-          >
-            Remove logo
-          </button>
-        )}
+        </div>
       </section>
 
       <section className="card" aria-labelledby="sites-title">

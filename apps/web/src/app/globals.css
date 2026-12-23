@@ -382,23 +382,160 @@ progress::-moz-progress-bar {
   margin: 0;
 }
 
-.preview {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0.85rem;
-  border-radius: 0.85rem;
-  background: var(--page);
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
 }
 
-.preview span:first-child {
-  display: grid;
+/* A copy of the widget's own look: system fonts and thin lines, like on a customer's website. */
+.chat-preview {
+  position: relative;
+  margin: 0;
+  padding: 1rem 1rem 0;
+  border-radius: 0.85rem;
+  background: var(--page);
+  font-family: system-ui, sans-serif;
+}
+
+.chat-preview .window {
+  overflow: hidden;
+  margin-inline-end: 1.75rem;
+  border: 1px solid #d5ddd8;
+  border-radius: 12px;
+  background: var(--white);
+  color: #17211d;
+  font-size: 0.875rem;
+}
+
+.chat-preview .bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.75rem;
+}
+
+.chat-preview .bar img,
+.chat-preview .logo-spot {
   flex: none;
-  width: 3.5rem;
-  height: 3.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: contain;
+}
+
+.chat-preview .logo-spot {
+  display: grid;
+  place-items: center;
+  border: 1px dashed;
+  border-radius: 4px;
+  font-size: 0.55rem;
+}
+
+.chat-preview .bar strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-preview .bar select {
+  min-height: 2rem;
+  max-width: 6.5rem;
+  padding: 0 0.35rem;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 0.8rem;
+}
+
+.chat-preview .log {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 12rem;
+  padding: 0.75rem;
+}
+
+.chat-preview .log p {
+  max-width: 85%;
+  margin: 0 0 0.5rem;
+}
+
+.chat-preview .bot,
+.chat-preview .visitor {
+  padding: 0.4rem 0.7rem;
+  border-radius: 10px;
+}
+
+.chat-preview .bot {
+  background: #eef2f0;
+}
+
+.chat-preview .visitor {
+  align-self: flex-end;
+}
+
+.chat-preview .cite,
+.chat-preview .note {
+  color: #52605a;
+  font-size: 0.75rem;
+}
+
+.chat-preview .ask {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  border-top: 1px solid #d5ddd8;
+}
+
+.chat-preview .ask span {
+  display: grid;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 0.6rem;
+  border-radius: 8px;
+}
+
+.chat-preview .ask span:first-child {
+  flex: 1;
+  border: 1px solid #8a9790;
+  color: #52605a;
+}
+
+.chat-preview .note {
+  margin: 0;
+  padding: 0 0.6rem 0.5rem;
+}
+
+.chat-preview .launcher {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 2rem;
+  display: grid;
+  width: 3.25rem;
+  height: 3.25rem;
   place-items: center;
   border-radius: 50%;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+}
+
+.chat-preview figcaption {
+  padding: 0.6rem 0 0.75rem;
+  padding-inline-end: 4rem; /* room for the round button */
+  font-size: 0.85rem;
+}
+
+@media (min-width: 64rem) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    align-items: start;
+  }
+
+  .split > .chat-preview {
+    position: sticky;
+    top: 1rem;
+    order: 2;
+  }
 }
 
 .key {
