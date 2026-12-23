@@ -3,15 +3,20 @@
  * English. This file has no imports, so the browser code can use it too.
  */
 export const LANGUAGES = {
-  en: { name: 'English', own: 'English', rightToLeft: false },
-  ar: { name: 'Arabic', own: 'العربية', rightToLeft: true },
-  es: { name: 'Spanish', own: 'Español', rightToLeft: false },
-  fr: { name: 'French', own: 'Français', rightToLeft: false },
-  de: { name: 'German', own: 'Deutsch', rightToLeft: false },
-  it: { name: 'Italian', own: 'Italiano', rightToLeft: false },
-  pt: { name: 'Portuguese', own: 'Português', rightToLeft: false },
-  hi: { name: 'Hindi', own: 'हिन्दी', rightToLeft: false },
-  ru: { name: 'Russian', own: 'Русский', rightToLeft: false },
+  en: { name: 'English', own: 'English', rightToLeft: false, script: 'the Latin alphabet' },
+  ar: { name: 'Arabic', own: 'العربية', rightToLeft: true, script: 'the Arabic script' },
+  es: { name: 'Spanish', own: 'Español', rightToLeft: false, script: 'the Latin alphabet' },
+  fr: { name: 'French', own: 'Français', rightToLeft: false, script: 'the Latin alphabet' },
+  de: { name: 'German', own: 'Deutsch', rightToLeft: false, script: 'the Latin alphabet' },
+  it: { name: 'Italian', own: 'Italiano', rightToLeft: false, script: 'the Latin alphabet' },
+  pt: { name: 'Portuguese', own: 'Português', rightToLeft: false, script: 'the Latin alphabet' },
+  hi: {
+    name: 'Hindi',
+    own: 'हिन्दी',
+    rightToLeft: false,
+    script: 'the Devanagari script (देवनागरी)',
+  },
+  ru: { name: 'Russian', own: 'Русский', rightToLeft: false, script: 'the Cyrillic alphabet' },
 } as const;
 
 export type Language = keyof typeof LANGUAGES;
