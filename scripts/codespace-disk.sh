@@ -20,7 +20,8 @@ sudo mkdir -p /etc/docker "$target"
 echo "{\"data-root\": \"$target\"}" | sudo tee /etc/docker/daemon.json >/dev/null
 sudo pkill -x dockerd || true
 for _ in $(seq 30); do pgrep -x dockerd >/dev/null || break; sleep 1; done
-sudo rm -rf /var/lib/docker # the old storage on the small disk: only downloaded images
+# The old storage on the small disk holds only downloaded images. It is a mount point itself.
+sudo find /var/lib/docker -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 sudo sh -c 'nohup dockerd > /tmp/dockerd.log 2>&1 &'
 for _ in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
 docker info --format 'Docker keeps its images in {{.DockerRootDir}}'
