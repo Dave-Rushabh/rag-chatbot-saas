@@ -145,6 +145,15 @@ test.each([360, 1280])('every tab opens and fits a screen of %i pixels', async (
   await page.getByText('question without an answer').waitFor();
   await page.getByText('87 of 100 credits left').waitFor();
   await look(page, `home-${width}`);
+  if (width > 1000) {
+    // On a wide screen the content is centred in the space next to the tabs.
+    const [tabs, panel] = await Promise.all(
+      ['.tabs', '.panel'].map((name) => page.locator(name).boundingBox()),
+    );
+    const left = (panel?.x ?? 0) - ((tabs?.x ?? 0) + (tabs?.width ?? 0));
+    const right = width - ((panel?.x ?? 0) + (panel?.width ?? 0));
+    expect(Math.abs(left - right)).toBeLessThan(4);
+  }
 
   const tabs = page.getByRole('navigation', { name: 'Main' });
   for (const [tab, title, text] of [
