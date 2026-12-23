@@ -94,6 +94,10 @@ async function ask(question: string) {
     };
     waiting.remove();
     show('bot', answer ?? text().unknown);
+    // The answer was translated, but the check found a changed fact or the wrong alphabet.
+    if (language !== 'en' && answer !== null && answer === english.answer) {
+      show('source', text().inEnglish);
+    }
     for (const { title, page } of sources) {
       const item = show('source', '');
       const name = document.createElement('bdi'); // a title in another script stays in one piece

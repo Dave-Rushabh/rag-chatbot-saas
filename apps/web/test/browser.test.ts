@@ -78,7 +78,10 @@ const REPLIES: Record<string, object> = {
   'POST /v1/questions': {
     answer: 'Delivery inside Ahmedabad costs 150 rupees.',
     searchedFor: 'How much is delivery?',
-    english: { question: 'How much is delivery?', answer: null },
+    english: {
+      question: 'How much is delivery?',
+      answer: 'Delivery inside Ahmedabad costs 150 rupees.',
+    },
     sources: [{ title: 'Handbook', page: 2, text: 'Delivery inside Ahmedabad: 150 rupees.' }],
   },
 };
@@ -179,11 +182,21 @@ test.each([360, 1280])('every tab opens and fits a screen of %i pixels', async (
   await page.context().close();
 });
 
+test('an answer that stayed in English says so', async () => {
+  const { page } = await open('/dashboard#ask');
+  await page.getByLabel('Language').selectOption('hi');
+  await page.getByLabel('Question').fill('डिलीवरी कितने की है?');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await page.getByText('translation was not reliable').waitFor();
+  await page.context().close();
+});
+
 test('the chat is still there after a look at another tab', async () => {
   const { page } = await open('/dashboard#ask');
   await page.getByLabel('Question').fill('How much is delivery?');
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
   await page.getByText('costs 150 rupees.').waitFor();
+  expect(await page.getByText('translation was not reliable').count()).toBe(0); // English
   await look(page, 'ask-answer');
   const tabs = page.getByRole('navigation', { name: 'Main' });
   await tabs.getByRole('link', { name: 'Files', exact: true }).click();

@@ -11,6 +11,7 @@ interface Reply {
   /** What the search used. It differs from the question for a follow-up. */
   searchedFor: string;
   english: { question: string; answer: string | null };
+  language: string;
   sources: { title: string; page: number; text: string }[];
 }
 
@@ -41,7 +42,14 @@ export function Ask({ note }: { note: string }) {
     const problem = await problemOf(work);
     if (problem) setMessage(problem);
     else {
-      setChat([...chat, { ...((await work) as Omit<Reply, 'question'>), question }]);
+      setChat([
+        ...chat,
+        {
+          ...((await work) as Omit<Reply, 'question' | 'language'>),
+          question,
+          language: typeof language === 'string' ? language : 'en',
+        },
+      ]);
       (form.elements.namedItem('question') as HTMLInputElement).value = ''; // keeps the language
     }
     setAsking(false);
@@ -79,6 +87,14 @@ export function Ask({ note }: { note: string }) {
                 <p dir="auto">
                   {reply.answer ?? "I don't know. I could not find this in your files."}
                 </p>
+                {reply.language !== 'en' &&
+                  reply.answer !== null &&
+                  reply.answer === reply.english.answer && (
+                    <p className="muted">
+                      The translation was not reliable, so the answer is in English. Visitors see
+                      the same.
+                    </p>
+                  )}
                 {reply.sources.map((source, position) => (
                   <details key={position}>
                     <summary>

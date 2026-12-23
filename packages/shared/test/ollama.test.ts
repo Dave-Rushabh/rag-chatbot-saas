@@ -7,6 +7,7 @@ import {
   readReply,
   readRewrite,
   readTranslation,
+  LANGUAGES,
   type Language,
 } from '../src/index.js';
 
@@ -104,6 +105,11 @@ test('an Ollama error does not repeat the reply text', async () => {
     /^Ollama answered with status 500$/,
   );
   status = 200;
+});
+
+test('the translation prompt names the alphabet', () => {
+  expect(LANGUAGES.hi.script).toContain('Devanagari');
+  expect(LANGUAGES.ar.script).toContain('Arabic');
 });
 
 test('a translation that is broken or in the wrong alphabet is not used', () => {

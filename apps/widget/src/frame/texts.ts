@@ -13,6 +13,7 @@ export interface Texts {
   language: string;
   searching: string;
   unknown: string;
+  inEnglish: string;
   source: string;
   page: string;
   notHelpful: string;
@@ -38,6 +39,7 @@ export const TEXTS: Record<Language, Texts> = {
     language: 'Language',
     searching: 'Searching the documents',
     unknown: "I don't know. I could not find this in the documents.",
+    inEnglish: 'The translation was not reliable, so this answer is in English.',
     source: 'Source',
     page: 'page',
     notHelpful: 'This did not help',
@@ -68,6 +70,7 @@ export const TEXTS: Record<Language, Texts> = {
     language: 'اللغة',
     searching: 'جارٍ البحث في المستندات',
     unknown: 'لا أعرف. لم أجد هذا في المستندات.',
+    inEnglish: 'لم تكن الترجمة موثوقة، لذلك هذه الإجابة باللغة الإنجليزية.',
     source: 'المصدر',
     page: 'صفحة',
     notHelpful: 'لم يساعدني هذا',
@@ -98,6 +101,7 @@ export const TEXTS: Record<Language, Texts> = {
     language: 'Idioma',
     searching: 'Buscando en los documentos',
     unknown: 'No lo sé. No he encontrado esto en los documentos.',
+    inEnglish: 'La traducción no era fiable, así que esta respuesta está en inglés.',
     source: 'Fuente',
     page: 'página',
     notHelpful: 'Esto no me ayudó',
@@ -128,6 +132,7 @@ export const TEXTS: Record<Language, Texts> = {
     language: 'Langue',
     searching: 'Recherche dans les documents',
     unknown: "Je ne sais pas. Je n'ai pas trouvé cela dans les documents.",
+    inEnglish: "La traduction n'était pas fiable, cette réponse est donc en anglais.",
     source: 'Source',
     page: 'page',
     notHelpful: "Cela ne m'a pas aidé",
@@ -159,6 +164,7 @@ export const TEXTS: Record<Language, Texts> = {
     language: 'Sprache',
     searching: 'Die Dokumente werden durchsucht',
     unknown: 'Das weiß ich nicht. Ich habe dazu nichts in den Dokumenten gefunden.',
+    inEnglish: 'Die Übersetzung war nicht zuverlässig, deshalb ist diese Antwort auf Englisch.',
     source: 'Quelle',
     page: 'Seite',
     notHelpful: 'Das hat nicht geholfen',
@@ -191,6 +197,7 @@ export const TEXTS: Record<Language, Texts> = {
     language: 'Lingua',
     searching: 'Ricerca nei documenti',
     unknown: "Non lo so. Non ho trovato l'informazione nei documenti.",
+    inEnglish: 'La traduzione non era affidabile, quindi questa risposta è in inglese.',
     source: 'Fonte',
     page: 'pagina',
     notHelpful: 'Non mi è stato utile',
@@ -221,6 +228,7 @@ export const TEXTS: Record<Language, Texts> = {
     language: 'Idioma',
     searching: 'A procurar nos documentos',
     unknown: 'Não sei. Não encontrei isto nos documentos.',
+    inEnglish: 'A tradução não era fiável, por isso esta resposta está em inglês.',
     source: 'Fonte',
     page: 'página',
     notHelpful: 'Isto não ajudou',
@@ -251,6 +259,7 @@ export const TEXTS: Record<Language, Texts> = {
     language: 'भाषा',
     searching: 'दस्तावेज़ों में खोज रहा हूँ',
     unknown: 'मुझे नहीं पता। यह मुझे दस्तावेज़ों में नहीं मिला।',
+    inEnglish: 'अनुवाद भरोसेमंद नहीं था, इसलिए यह जवाब अंग्रेज़ी में है।',
     source: 'स्रोत',
     page: 'पेज',
     notHelpful: 'इससे मदद नहीं मिली',
@@ -281,6 +290,7 @@ export const TEXTS: Record<Language, Texts> = {
     language: 'Язык',
     searching: 'Ищу в документах',
     unknown: 'Я не знаю. Я не нашёл этого в документах.',
+    inEnglish: 'Перевод был ненадёжным, поэтому этот ответ на английском.',
     source: 'Источник',
     page: 'страница',
     notHelpful: 'Это не помогло',
